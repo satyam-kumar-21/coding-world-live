@@ -12,13 +12,17 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { AuthDialog } from "@/components/auth/auth-dialog";
-import { authClient } from "@/lib/auth-client";
+import { useAuthSession } from "@/lib/auth-client";
 import { Logo } from "@/components/layout/logo";
 import { siteConfig } from "@/lib/site";
 
 export function SiteHeader() {
   const pathname = usePathname();
-  const { data: session } = authClient.useSession();
+  const {
+    user: sessionUser,
+    error: sessionError,
+    refresh: refreshSession,
+  } = useAuthSession();
   const [open, setOpen] = useState(false);
   const [authOpen, setAuthOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
@@ -79,7 +83,7 @@ export function SiteHeader() {
             type="button"
             onClick={() => setAuthOpen(true)}
           >
-            {session?.user ? "Account" : "Sign in"}
+            {sessionUser ? "Account" : "Sign in"}
           </button>
         </div>
         <button
@@ -124,7 +128,7 @@ export function SiteHeader() {
                 setAuthOpen(true);
               }}
             >
-              {session?.user ? "Account" : "Sign in"} <span aria-hidden="true">↗</span>
+              {sessionUser ? "Account" : "Sign in"} <span aria-hidden="true">↗</span>
             </button>
           </motion.nav>
         )}
@@ -133,7 +137,9 @@ export function SiteHeader() {
     <AuthDialog
       open={authOpen}
       onOpenChange={setAuthOpen}
-      currentUser={session?.user ?? null}
+      currentUser={sessionUser}
+      onSessionChange={refreshSession}
+      sessionError={sessionError}
     />
     </>
   );

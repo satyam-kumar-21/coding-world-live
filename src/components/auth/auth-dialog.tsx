@@ -3,7 +3,7 @@
 import Image from "next/image";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { X } from "lucide-react";
-import { authClient } from "@/lib/auth-client";
+import { authRequest, type AuthUser } from "@/lib/auth-client";
 
 type AuthMode =
   | "sign-in"
@@ -15,8 +15,6 @@ type AuthMode =
   | "account";
 type AuthField = "name" | "email" | "phone" | "password" | "confirmPassword" | "otp";
 type AuthFields = Record<AuthField, string>;
-type AuthUser = { name: string; email: string };
-
 const emptyFields: AuthFields = {
   name: "",
   email: "",
@@ -28,18 +26,18 @@ const emptyFields: AuthFields = {
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-function authErrorMessage(error: { message?: string } | null | undefined) {
-  return error?.message || "Authentication request failed. Please try again.";
-}
-
 export function AuthDialog({
   open,
   onOpenChange,
   currentUser,
+  onSessionChange,
+  sessionError,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   currentUser: AuthUser | null;
+  onSessionChange: () => Promise<void>;
+  sessionError: string | null;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const nameRef = useRef<HTMLInputElement>(null);
@@ -51,6 +49,7 @@ export function AuthDialog({
   const [feedbackIsError, setFeedbackIsError] = useState(false);
   const [pending, setPending] = useState(false);
   const [accountUser, setAccountUser] = useState<AuthUser | null>(null);
+  const [resetToken, setResetToken] = useState("");
   const visibleUser = currentUser ?? accountUser;
 
   useEffect(() => {
@@ -86,6 +85,7 @@ export function AuthDialog({
     setMode(nextMode);
     setErrors({});
     showFeedback("");
+    setResetToken("");
     setFields((current) => ({
       ...current,
       password: "",
@@ -98,6 +98,7 @@ export function AuthDialog({
     setFields(emptyFields);
     setErrors({});
     showFeedback("");
+    setResetToken("");
     setMode(visibleUser ? "account" : "sign-in");
     onOpenChange(false);
   }
@@ -144,16 +145,12 @@ export function AuthDialog({
     setPending(true);
     try {
       if (mode === "register") {
-        const result = await authClient.signUp.email({
+        await authRequest("register", {
           name: fields.name.trim(),
           email,
           password: fields.password,
-          ...(fields.phone.trim() ? { phone: fields.phone.trim() } : {}),
+          phone: fields.phone.trim() || undefined,
         });
-        if (result.error) {
-          showFeedback(authErrorMessage(result.error), true);
-          return;
-        }
         setFields((current) => ({
           ...current,
           email,
@@ -167,53 +164,30 @@ export function AuthDialog({
       }
 
       if (mode === "sign-in") {
-        const result = await authClient.signIn.email({
+        const result = await authRequest<{ user: AuthUser }>("sign-in", {
           email,
           password: fields.password,
         });
-        if (result.error) {
-          showFeedback(authErrorMessage(result.error), true);
-          return;
-        }
-        setAccountUser({
-          name: result.data.user.name,
-          email: result.data.user.email,
-        });
+        setAccountUser(result.user);
+        await onSessionChange();
         setMode("account");
         showFeedback("You’re signed in.");
         return;
       }
 
       if (mode === "verify-email") {
-        const result = await authClient.emailOtp.verifyEmail({
+        await authRequest("verify-registration", {
           email: fields.email,
           otp: fields.otp,
         });
-        if (result.error) {
-          showFeedback(authErrorMessage(result.error), true);
-          return;
-        }
-        const sessionResult = await authClient.getSession();
-        if (sessionResult.data?.user) {
-          setAccountUser({
-            name: sessionResult.data.user.name,
-            email: sessionResult.data.user.email,
-          });
-          setMode("account");
-          showFeedback("Your email is verified and you’re signed in.");
-        } else {
-          setMode("sign-in");
-          showFeedback("Your email is verified. Sign in to continue.");
-        }
+        await onSessionChange();
+        setMode("account");
+        showFeedback("Your email is verified and you’re signed in.");
         return;
       }
 
       if (mode === "forgot-password") {
-        const result = await authClient.emailOtp.requestPasswordReset({ email });
-        if (result.error) {
-          showFeedback(authErrorMessage(result.error), true);
-          return;
-        }
+        await authRequest("request-password-reset", { email });
         setFields((current) => ({ ...current, email, otp: "" }));
         setMode("verify-reset-otp");
         showFeedback(
@@ -223,42 +197,37 @@ export function AuthDialog({
       }
 
       if (mode === "verify-reset-otp") {
-        const result = await authClient.emailOtp.checkVerificationOtp({
-          email: fields.email,
-          type: "forget-password",
-          otp: fields.otp,
-        });
-        if (result.error) {
-          showFeedback(authErrorMessage(result.error), true);
-          return;
-        }
+        const result = await authRequest<{ resetToken: string }>(
+          "verify-password-reset",
+          { email: fields.email, otp: fields.otp },
+        );
+        setResetToken(result.resetToken);
         setMode("reset-password");
         showFeedback("Code verified. Choose a new password.");
         return;
       }
 
       if (mode === "reset-password") {
-        const result = await authClient.emailOtp.resetPassword({
+        await authRequest("reset-password", {
           email: fields.email,
-          otp: fields.otp,
+          resetToken,
           password: fields.password,
         });
-        if (result.error) {
-          showFeedback(authErrorMessage(result.error), true);
-          return;
-        }
         setFields((current) => ({
           ...current,
           password: "",
           confirmPassword: "",
           otp: "",
         }));
+        setResetToken("");
         setMode("sign-in");
         showFeedback("Password updated. Sign in with your new password.");
       }
-    } catch {
+    } catch (error) {
       showFeedback(
-        "Could not reach the authentication service. Check the server configuration and try again.",
+        error instanceof Error
+          ? error.message
+          : "The authentication request could not be completed.",
         true,
       );
     } finally {
@@ -270,17 +239,13 @@ export function AuthDialog({
     setPending(true);
     showFeedback("");
     try {
-      const result = await authClient.emailOtp.sendVerificationOtp({
-        email: fields.email,
-        type: "email-verification",
-      });
-      if (result.error) {
-        showFeedback(authErrorMessage(result.error), true);
-        return;
-      }
+      await authRequest("resend-registration", { email: fields.email });
       showFeedback("A new verification code has been sent.");
-    } catch {
-      showFeedback("Could not send the code. Check your connection and try again.", true);
+    } catch (error) {
+      showFeedback(
+        error instanceof Error ? error.message : "Could not send the code.",
+        true,
+      );
     } finally {
       setPending(false);
     }
@@ -290,16 +255,16 @@ export function AuthDialog({
     setPending(true);
     showFeedback("");
     try {
-      const result = await authClient.signOut();
-      if (result.error) {
-        showFeedback(authErrorMessage(result.error), true);
-        return;
-      }
+      await authRequest("sign-out");
       setAccountUser(null);
+      await onSessionChange();
       setMode("sign-in");
       showFeedback("You’ve signed out.");
-    } catch {
-      showFeedback("Could not sign out. Check your connection and try again.", true);
+    } catch (error) {
+      showFeedback(
+        error instanceof Error ? error.message : "Could not sign out.",
+        true,
+      );
     } finally {
       setPending(false);
     }
@@ -326,6 +291,10 @@ export function AuthDialog({
       ? `Signed in as ${visibleUser.email}.`
       : "Your Coding World account.",
   };
+  const displayedFeedback =
+    feedback || (open && sessionError ? sessionError : "");
+  const displayedFeedbackIsError =
+    feedback.length > 0 ? feedbackIsError : Boolean(open && sessionError);
 
   return (
     <dialog
@@ -420,11 +389,11 @@ export function AuthDialog({
                 </button>
               )}
               <p
-                className={`auth-feedback${feedbackIsError ? " is-error" : ""}`}
+                className={`auth-feedback${displayedFeedbackIsError ? " is-error" : ""}`}
                 role="status"
                 aria-live="polite"
               >
-                {feedback}
+                {displayedFeedback}
               </p>
             </div>
           ) : (
@@ -641,11 +610,11 @@ export function AuthDialog({
               </button>
 
               <p
-                className={`auth-feedback${feedbackIsError ? " is-error" : ""}`}
+                className={`auth-feedback${displayedFeedbackIsError ? " is-error" : ""}`}
                 role="status"
                 aria-live="polite"
               >
-                {feedback}
+                {displayedFeedback}
               </p>
             </form>
           )}
