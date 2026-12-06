@@ -1,0 +1,35 @@
+{
+  "name": "coding-world",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@better-auth/mongo-adapter": "^1.7.29",
+    "better-auth": "^1.7.29",
+    "framer-motion": "^14.7.1",
+    "gsap": "^3.15.0",
+    "lucide-react": "^1.63.0",
+    "mongodb": "^7.10.0",
+    "next": "^16.5.0",
+    "nodemailer": "^10.6.4",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.3.3",
+    "@types/node": "^24.10.1",
+    "@types/nodemailer": "^8.0.2",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "eslint": "^9.39.1",
+    "eslint-config-next": "^16.5.0",
+    "tailwindcss": "^4.3.3",
+    "typescript": "^5.9.3"
+  }
+}

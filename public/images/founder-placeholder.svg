@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1200" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="120" y1="80" x2="880" y2="1120" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#1B2A40"/>
+      <stop offset=".52" stop-color="#101720"/>
+      <stop offset="1" stop-color="#090B0F"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0" cy="0" r="1" gradientTransform="matrix(510 620 -530 435 500 430)" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#7498CA" stop-opacity=".45"/>
+      <stop offset="1" stop-color="#7498CA" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="1000" height="1200" fill="url(#bg)"/>
+  <rect width="1000" height="1200" fill="url(#glow)"/>
+  <circle cx="500" cy="442" r="168" fill="#263448" stroke="#8195B2" stroke-opacity=".5" stroke-width="2"/>
+  <path d="M233 1094c24-220 127-338 267-338s243 118 267 338" fill="#263448" stroke="#8195B2" stroke-opacity=".5" stroke-width="2"/>
+  <path d="M333 452c0-109 74-188 167-188 97 0 167 79 167 188 0 107-73 184-167 184-93 0-167-77-167-184Z" fill="#34445B"/>
+  <path d="M349 419c18-91 70-147 151-147 73 0 123 37 151 110-60-25-103-56-131-92-31 63-89 105-171 129Z" fill="#111923"/>
+  <text x="500" y="1032" fill="#D6E3F8" font-family="Arial, sans-serif" font-size="27" letter-spacing="8" text-anchor="middle">REPLACE WITH YOUR PORTRAIT</text>
+</svg>
