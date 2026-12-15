@@ -3,7 +3,7 @@ export const siteConfig = {
   shortName: "coding world",
   url: "https://www.codingworld.in",
   founder: "Satyam",
-  founderImage: "/images/founder-placeholder.svg",
+  founderImage: "/images/founder.png",
   contactEmail:
     process.env.NEXT_PUBLIC_CONTACT_EMAIL ?? "support.codingworld@gmail.com",
   socialLinks: [
