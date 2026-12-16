@@ -129,6 +129,23 @@ export function CoursePlayer({ courseId }: { courseId: string }) {
   if (error) return <section className="learner-page"><div className="container"><p className="admin-inline-error" role="alert">{error}</p><Link className="store-back-link" href="/my-learning">Back to my learning</Link></div></section>;
   if (!course) return <section className="learner-page"><div className="container"><p className="store-loading">Loading your course…</p></div></section>;
 
+  const moduleGroups = course.modules.map((module, moduleIndex) => {
+    const lectures = course.lectures.filter(
+      (lecture) => lecture.moduleId === module.id,
+    );
+    const firstLessonNumber = course.modules
+      .slice(0, moduleIndex)
+      .reduce(
+        (total, previousModule) =>
+          total +
+          course.lectures.filter(
+            (lecture) => lecture.moduleId === previousModule.id,
+          ).length,
+        1,
+      );
+    return { module, lectures, firstLessonNumber };
+  });
+
   return (
     <section className="learner-page learner-player-page">
       <div className="container">
@@ -169,15 +186,12 @@ export function CoursePlayer({ courseId }: { courseId: string }) {
               <span className="admin-kicker">COURSE CONTENT</span>
               <h2>{course.lectures.length} lessons</h2>
             </div>
-            {course.modules.map((module) => {
-              const moduleLectures = course.lectures.filter(
-                (lecture) => lecture.moduleId === module.id,
-              );
-              if (moduleLectures.length === 0) return null;
+            {moduleGroups.map(({ module, lectures, firstLessonNumber }) => {
+              if (lectures.length === 0) return null;
               return (
                 <section className="learner-module-group" key={module.id}>
                   <h3>{module.title}</h3>
-                  {moduleLectures.map((lecture, index) => (
+                  {lectures.map((lecture, index) => (
                     <button
                       className={`learner-lesson-option${selectedLecture?.id === lecture.id ? " is-selected" : ""}`}
                       key={lecture.id}
@@ -187,7 +201,7 @@ export function CoursePlayer({ courseId }: { courseId: string }) {
                       }}
                       type="button"
                     >
-                      <span>{String(index + 1).padStart(2, "0")}</span>
+                      <span>{String(firstLessonNumber + index).padStart(2, "0")}</span>
                       <strong>{lecture.title}</strong>
                     </button>
                   ))}

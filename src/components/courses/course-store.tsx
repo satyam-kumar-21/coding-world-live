@@ -400,10 +400,22 @@ export function CourseDetailClient({ courseId }: { courseId: string }) {
   if (!course) {
     return <section className="store-detail"><div className="container"><p className="store-loading">Loading course details…</p></div></section>;
   }
-  const moduleGroups = course.modules.map((module) => ({
-    module,
-    lectures: course.lectures.filter((lecture) => lecture.moduleId === module.id),
-  }));
+  const moduleGroups = course.modules.map((module, moduleIndex) => {
+    const lectures = course.lectures.filter(
+      (lecture) => lecture.moduleId === module.id,
+    );
+    const firstLessonNumber = course.modules
+      .slice(0, moduleIndex)
+      .reduce(
+        (total, previousModule) =>
+          total +
+          course.lectures.filter(
+            (lecture) => lecture.moduleId === previousModule.id,
+          ).length,
+        1,
+      );
+    return { module, lectures, firstLessonNumber };
+  });
   const allModulesExpanded =
     moduleGroups.length > 0 &&
     moduleGroups.every(({ module }) => expandedModuleIds.has(module.id));
@@ -517,7 +529,7 @@ export function CourseDetailClient({ courseId }: { courseId: string }) {
                 </div>
                 {moduleGroups.length > 0 ? (
                   <div className="store-curriculum-list">
-                    {moduleGroups.map(({ module, lectures }, moduleIndex) => {
+                    {moduleGroups.map(({ module, lectures, firstLessonNumber }, moduleIndex) => {
                       const expanded = expandedModuleIds.has(module.id);
                       const panelId = `course-module-panel-${moduleIndex}`;
                       const triggerId = `course-module-trigger-${moduleIndex}`;
@@ -549,7 +561,7 @@ export function CourseDetailClient({ courseId }: { courseId: string }) {
                                     <BookOpen size={15} />
                                   </span>
                                   <div>
-                                    <h3>{index + 1}. {lecture.title}</h3>
+                                    <h3>{firstLessonNumber + index}. {lecture.title}</h3>
                                     <p>{lecture.description}</p>
                                     <small className="store-curriculum-lesson-duration">
                                       {lecture.durationSeconds

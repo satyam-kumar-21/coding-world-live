@@ -1674,10 +1674,20 @@ export function CourseManager() {
                   </button>
                 </form>
                 <div className="admin-module-list">
-                  {selectedCourse.modules.map((module) => {
+                  {selectedCourse.modules.map((module, moduleIndex) => {
                     const moduleLectures = selectedCourse.lectures.filter(
                       (lecture) => lecture.moduleId === module.id,
                     );
+                    const firstLectureNumber = selectedCourse.modules
+                      .slice(0, moduleIndex)
+                      .reduce(
+                        (total, previousModule) =>
+                          total +
+                          selectedCourse.lectures.filter(
+                            (lecture) => lecture.moduleId === previousModule.id,
+                          ).length,
+                        1,
+                      );
                     return (
                       <section className="admin-module-group" key={module.id}>
                         <header>
@@ -1910,7 +1920,7 @@ export function CourseManager() {
                         ) : (
                           <>
                             <strong>
-                              {index + 1}. {lecture.title}
+                              {firstLectureNumber + index}. {lecture.title}
                             </strong>
                             <p className="admin-lecture-description">
                               {lecture.description || ""}
