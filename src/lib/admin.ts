@@ -49,10 +49,10 @@ export type CourseLecture = {
   id: string;
   moduleId?: string;
   title: string;
-  description: string;
+  description?: string;
   durationSeconds?: number;
-  videoId: string;
-  videoUrl: string;
+  videoId?: string;
+  videoUrl?: string;
   thumbnailUrl?: string;
   resources: CourseResource[];
   status: LectureStatus;
@@ -73,6 +73,8 @@ type CourseDocument = Document & {
   language: string;
   price: string;
   priceAmountMinor?: number;
+  listPriceAmountMinor?: number;
+  discountReason?: string;
   currency?: string;
   imageUrl?: string;
   requirements: string[];
@@ -139,6 +141,8 @@ export type CourseDetails = {
   language: string;
   price: string;
   priceAmountMinor?: number;
+  listPriceAmountMinor?: number;
+  discountReason?: string;
   currency?: string;
   imageUrl?: string;
   requirements: string[];
@@ -376,20 +380,24 @@ export async function updateCourseDetails(
 ) {
   const { courses } = await getCollections();
   const courseId = courseObjectId(courseIdInput);
-  const { imageUrl, ...fields } = details;
+  const { imageUrl, discountReason, ...fields } = details;
   const fieldsWithSlug = { ...fields, slug: slugify(details.title) };
-  const result = imageUrl
-    ? await courses.updateOne(
-        { _id: courseId },
-        { $set: { ...fieldsWithSlug, imageUrl, updatedAt: new Date() } },
-      )
-    : await courses.updateOne(
-        { _id: courseId },
-        {
-          $set: { ...fieldsWithSlug, updatedAt: new Date() },
-          $unset: { imageUrl: "" },
-        },
-      );
+  const unsetFields = {
+    ...(!imageUrl ? { imageUrl: "" } : {}),
+    ...(!discountReason ? { discountReason: "" } : {}),
+  };
+  const result = await courses.updateOne(
+    { _id: courseId },
+    {
+      $set: {
+        ...fieldsWithSlug,
+        ...(imageUrl ? { imageUrl } : {}),
+        ...(discountReason ? { discountReason } : {}),
+        updatedAt: new Date(),
+      },
+      ...(Object.keys(unsetFields).length > 0 ? { $unset: unsetFields } : {}),
+    },
+  );
   if (result.matchedCount !== 1) {
     throw new AdminError("Course was not found.", 404);
   }
@@ -822,18 +830,46 @@ export async function addCourseLecture(
   const courseId = courseObjectId(courseIdInput);
   const course = await courses.findOne({ _id: courseId });
   if (!course) throw new AdminError("Course was not found.", 404);
-  const moduleExists = (course.modules ?? []).some(
-    (module) => module.id === lecture.moduleId,
-  );
-  const legacyModuleId = `legacy-${course._id.toHexString()}`;
-  const isLegacyModule =
-    lecture.moduleId === legacyModuleId &&
-    course.lectures.some(
-      (existing) => !existing.moduleId || existing.moduleId === legacyModuleId,
+  let lectureModuleId = lecture.moduleId;
+  if (!lectureModuleId) {
+    const existingDefault = (course.modules ?? []).find(
+      (module) => module.title.toLowerCase() === "general",
     );
-  if (!moduleExists && !isLegacyModule) {
-    throw new AdminError("Choose a valid course module.", 404);
+    if (existingDefault) {
+      lectureModuleId = existingDefault.id;
+    } else {
+      const defaultModule: CourseModule = {
+        id: randomUUID(),
+        title: "General",
+        createdAt: new Date(),
+      };
+      await courses.updateOne(
+        { _id: courseId },
+        [
+          {
+            $set: {
+              modules: {
+                $concatArrays: [
+                  { $ifNull: ["$modules", []] },
+                  { $literal: [defaultModule] },
+                ],
+              },
+              updatedAt: { $literal: new Date() },
+            },
+          },
+        ],
+      );
+      lectureModuleId = defaultModule.id;
+    }
+  } else {
+    const moduleExists = (course.modules ?? []).some(
+      (module) => module.id === lectureModuleId,
+    );
+    if (!moduleExists) {
+      throw new AdminError("Choose a valid course module.", 404);
+    }
   }
+  const lectureWithModule = { ...lecture, moduleId: lectureModuleId };
   const now = new Date();
   const result = await courses.updateOne(
     { _id: courseId },
@@ -843,7 +879,7 @@ export async function addCourseLecture(
           lectures: {
             $concatArrays: [
               "$lectures",
-              { $literal: [{ ...lecture, createdAt: now }] },
+              { $literal: [{ ...lectureWithModule, createdAt: now }] },
             ],
           },
           updatedAt: { $literal: now },
@@ -881,12 +917,62 @@ export async function addCourseModule(courseIdInput: string, title: string) {
   return courseModule;
 }
 
+export async function updateCourseModule(
+  courseIdInput: string,
+  moduleId: string,
+  title: string,
+) {
+  const { courses } = await getCollections();
+  const courseId = courseObjectId(courseIdInput);
+  const result = await courses.updateOne(
+    { _id: courseId, "modules.id": moduleId },
+    { $set: { "modules.$.title": title, updatedAt: new Date() } },
+  );
+  if (result.matchedCount !== 1) {
+    throw new AdminError("Module was not found.", 404);
+  }
+}
+
+export async function deleteCourseModule(courseIdInput: string, moduleId: string) {
+  const { courses } = await getCollections();
+  const courseId = courseObjectId(courseIdInput);
+  const course = await courses.findOne({ _id: courseId });
+  if (!course) throw new AdminError("Course was not found.", 404);
+
+  const moduleExists = (course.modules ?? []).some((module) => module.id === moduleId);
+  if (!moduleExists) throw new AdminError("Module was not found.", 404);
+  if (course.lectures.some((lecture) => lecture.moduleId === moduleId)) {
+    throw new AdminError("Move or delete the module lectures before deleting this module.", 409);
+  }
+
+  const result = await courses.updateOne(
+    { _id: courseId, "modules.id": moduleId },
+    [
+      {
+        $set: {
+          modules: {
+            $filter: {
+              input: { $ifNull: ["$modules", []] },
+              as: "module",
+              cond: { $ne: ["$$module.id", moduleId] },
+            },
+          },
+          updatedAt: { $literal: new Date() },
+        },
+      },
+    ],
+  );
+  if (result.matchedCount !== 1) {
+    throw new AdminError("Module was not found.", 404);
+  }
+}
+
 export async function updateCourseLecture(
   courseIdInput: string,
   lectureId: string,
   details: {
     title: string;
-    description: string;
+    description?: string;
     videoId?: string;
     videoUrl?: string;
     durationSeconds?: number;
@@ -898,7 +984,9 @@ export async function updateCourseLecture(
   const courseId = courseObjectId(courseIdInput);
   const setFields = {
     "lectures.$.title": details.title,
-    "lectures.$.description": details.description,
+    ...(details.description !== undefined
+      ? { "lectures.$.description": details.description }
+      : {}),
     ...(details.durationSeconds ? { "lectures.$.durationSeconds": details.durationSeconds } : {}),
     ...(details.videoId ? { "lectures.$.videoId": details.videoId } : {}),
     ...(details.videoUrl ? { "lectures.$.videoUrl": details.videoUrl } : {}),

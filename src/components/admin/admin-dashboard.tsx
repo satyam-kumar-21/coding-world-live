@@ -14,10 +14,10 @@ type Lecture = {
   id: string;
   moduleId: string;
   title: string;
-  description: string;
+  description?: string;
   durationSeconds?: number;
-  videoId: string;
-  videoUrl: string;
+  videoId?: string;
+  videoUrl?: string;
   thumbnailUrl?: string;
   status: "active" | "inactive";
   resources: { id: string; title: string; fileName: string; url: string }[];
@@ -39,6 +39,8 @@ type Course = {
   language: string;
   price: string;
   priceAmountMinor?: number;
+  listPriceAmountMinor?: number;
+  discountReason?: string;
   currency?: string;
   imageUrl?: string;
   requirements: string[];
@@ -56,6 +58,8 @@ type CourseFormFields = {
   level: string;
   language: string;
   priceAmount: string;
+  listPriceAmount: string;
+  discountReason: string;
   currency: string;
   imageUrl: string;
   requirements: string;
@@ -74,6 +78,10 @@ function courseToFormFields(course: Course): CourseFormFields {
     course.currency && ["INR", "USD", "EUR", "GBP"].includes(course.currency)
       ? course.currency
       : "INR";
+  const listPriceAmount =
+    typeof course.listPriceAmountMinor === "number"
+      ? course.listPriceAmountMinor / 100
+      : priceAmount;
   return {
     title: course.title,
     subtitle: course.subtitle,
@@ -82,11 +90,33 @@ function courseToFormFields(course: Course): CourseFormFields {
     level: course.level,
     language: course.language,
     priceAmount: priceAmount.toFixed(2),
+    listPriceAmount: listPriceAmount.toFixed(2),
+    discountReason: course.discountReason ?? "",
     currency,
     imageUrl: course.imageUrl ?? "",
     requirements: course.requirements.join("\n"),
     learningOutcomes: course.learningOutcomes.join("\n"),
   };
+}
+
+function discountSummary(price: string, listPrice: string, currency: string) {
+  const amount = Number(price);
+  const listAmount = Number(listPrice);
+  if (
+    !Number.isFinite(amount) ||
+    !Number.isFinite(listAmount) ||
+    amount <= 0 ||
+    listAmount <= amount
+  ) {
+    return "";
+  }
+  const savedAmount = listAmount - amount;
+  const percent = Math.round((savedAmount / listAmount) * 100);
+  const formattedSavings = new Intl.NumberFormat(undefined, {
+    style: "currency",
+    currency,
+  }).format(savedAmount);
+  return `Automatic discount: ${formattedSavings} off (${percent}% off).`;
 }
 
 type UploadedVideo = { videoId: string; videoUrl: string };
@@ -396,7 +426,7 @@ function CourseDetailsEditor({
             />
           </label>
           <label>
-            Price
+            Discounted price
             <input
               inputMode="decimal"
               max="1000000"
@@ -408,7 +438,37 @@ function CourseDetailsEditor({
               onChange={(event) => updateField("priceAmount", event.target.value)}
             />
           </label>
+          <label>
+            Maximum price
+            <input
+              inputMode="decimal"
+              max="1000000"
+              min="1"
+              required
+              step="0.01"
+              type="number"
+              value={fields.listPriceAmount}
+              onChange={(event) =>
+                updateField("listPriceAmount", event.target.value)
+              }
+            />
+          </label>
         </div>
+        <span className="admin-hint">
+          {discountSummary(
+            fields.priceAmount,
+            fields.listPriceAmount,
+            fields.currency,
+          ) || "Set the original price equal to or above the discounted price."}
+        </span>
+        <label>
+          Discount reason <span className="admin-hint">Optional · shown as a highlighted offer on the course page</span>
+          <input
+            maxLength={180}
+            value={fields.discountReason}
+            onChange={(event) => updateField("discountReason", event.target.value)}
+          />
+        </label>
         <label>
           Currency
           <select
@@ -508,6 +568,8 @@ export function CourseManager() {
     level: "Beginner",
     language: "English",
     priceAmount: "499",
+    listPriceAmount: "499",
+    discountReason: "",
     currency: "INR",
     imageUrl: "",
     requirements: "",
@@ -516,11 +578,13 @@ export function CourseManager() {
   const [lectureTitle, setLectureTitle] = useState("");
   const [lectureDescription, setLectureDescription] = useState("");
   const [moduleTitle, setModuleTitle] = useState("");
-  const [selectedModuleId, setSelectedModuleId] = useState("");
+  const [selectedModuleId, setSelectedModuleId] = useState("none");
   const [courseThumbnailFile, setCourseThumbnailFile] = useState<File | null>(null);
   const [videoFile, setVideoFile] = useState<File | null>(null);
   const [lectureThumbnailFile, setLectureThumbnailFile] = useState<File | null>(null);
   const [resourceFiles, setResourceFiles] = useState<File[]>([]);
+  const [editingModuleId, setEditingModuleId] = useState<string | null>(null);
+  const [editingModuleTitle, setEditingModuleTitle] = useState("");
   const [editingLectureId, setEditingLectureId] = useState<string | null>(null);
   const [editLectureFields, setEditLectureFields] = useState({
     title: "",
@@ -537,11 +601,12 @@ export function CourseManager() {
   const selectedCourse = courses.find(
     (course) => course._id === selectedCourseId,
   );
-  const activeModuleId = selectedCourse?.modules.some(
-    (module) => module.id === selectedModuleId,
-  )
-    ? selectedModuleId
-    : (selectedCourse?.modules[0]?.id ?? "");
+  const activeModuleId =
+    selectedModuleId === "none"
+      ? ""
+      : selectedCourse?.modules.some((module) => module.id === selectedModuleId)
+        ? selectedModuleId
+        : (selectedCourse?.modules[0]?.id ?? "");
   const trackUpload = (label: string): UploadProgressCallback => (percentage) =>
     setUploadProgress({ label, percentage });
 
@@ -611,6 +676,8 @@ export function CourseManager() {
         level: "Beginner",
         language: "English",
         priceAmount: "499",
+        listPriceAmount: "499",
+        discountReason: "",
         currency: "INR",
         imageUrl: "",
         requirements: "",
@@ -632,8 +699,9 @@ export function CourseManager() {
 
   async function uploadLecture(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!selectedCourse || !activeModuleId || !videoFile) {
-      setMessage("Select a course module and choose a lecture video.");
+    if (!selectedCourse) return;
+    if (!lectureTitle.trim()) {
+      setMessage("Enter a lecture title.");
       return;
     }
     setPending(true);
@@ -649,12 +717,16 @@ export function CourseManager() {
           trackUpload("Lecture thumbnail"),
         );
       }
-      uploadedVideo = await uploadVideo(
-        videoFile,
-        lectureTitle.trim(),
-        trackUpload("Lecture video"),
-      );
-      const durationSeconds = await getVideoDuration(videoFile);
+      if (videoFile) {
+        uploadedVideo = await uploadVideo(
+          videoFile,
+          lectureTitle.trim(),
+          trackUpload("Lecture video"),
+        );
+      }
+      const durationSeconds = videoFile
+        ? await getVideoDuration(videoFile)
+        : undefined;
 
       const uploadedResources: UploadedResource[] = [];
       for (const [index, file] of resourceFiles.entries()) {
@@ -676,8 +748,8 @@ export function CourseManager() {
           body: JSON.stringify({
             title: lectureTitle,
             description: lectureDescription,
-            moduleId: activeModuleId,
-            ...uploadedVideo,
+            ...(activeModuleId ? { moduleId: activeModuleId } : {}),
+            ...(uploadedVideo ?? {}),
             ...(durationSeconds ? { durationSeconds } : {}),
             ...(thumbnailUrl ? { thumbnailUrl } : {}),
             resources: uploadedResources,
@@ -745,6 +817,56 @@ export function CourseManager() {
       setMessage("Module created. You can now add lectures to it.");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Could not create the module.");
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function saveModule(module: CourseModule) {
+    if (!selectedCourse || !editingModuleTitle.trim()) return;
+    setPending(true);
+    setMessage("");
+    try {
+      const response = await fetch(
+        `/api/admin/courses/${encodeURIComponent(selectedCourse._id)}/modules`,
+        {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            moduleId: module.id,
+            title: editingModuleTitle.trim(),
+          }),
+        },
+      );
+      await readJson(response);
+      setEditingModuleId(null);
+      setEditingModuleTitle("");
+      await loadCourses();
+      setMessage("Module updated.");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Could not update the module.");
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function deleteModule(module: CourseModule) {
+    if (!selectedCourse) return;
+    if (!window.confirm(`Delete "${module.title}"? It must contain no lectures.`)) return;
+    setPending(true);
+    setMessage("");
+    try {
+      const response = await fetch(
+        `/api/admin/courses/${encodeURIComponent(selectedCourse._id)}/modules?moduleId=${encodeURIComponent(module.id)}`,
+        { method: "DELETE" },
+      );
+      await readJson(response);
+      if (activeModuleId === module.id) setSelectedModuleId("none");
+      if (editingModuleId === module.id) setEditingModuleId(null);
+      await loadCourses();
+      setMessage("Module deleted.");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Could not delete the module.");
     } finally {
       setPending(false);
     }
@@ -1134,7 +1256,7 @@ export function CourseManager() {
               </div>
               <div className="admin-form-row">
                 <label>
-                  Price
+                  Discounted price
                   <input
                     inputMode="decimal"
                     max="1000000"
@@ -1152,6 +1274,33 @@ export function CourseManager() {
                   />
                 </label>
                 <label>
+                  Maximum price
+                  <input
+                    inputMode="decimal"
+                    max="1000000"
+                    min="1"
+                    required
+                    step="0.01"
+                    type="number"
+                    value={courseFields.listPriceAmount}
+                    onChange={(event) =>
+                      setCourseFields({
+                        ...courseFields,
+                        listPriceAmount: event.target.value,
+                      })
+                    }
+                  />
+                </label>
+              </div>
+              <span className="admin-hint">
+                {discountSummary(
+                  courseFields.priceAmount,
+                  courseFields.listPriceAmount,
+                  courseFields.currency,
+                ) || "Set the original price equal to or above the discounted price."}
+              </span>
+              <div className="admin-form-row">
+                <label>
                   Currency
                   <select
                     required
@@ -1168,6 +1317,19 @@ export function CourseManager() {
                     <option value="EUR">EUR - Euro</option>
                     <option value="GBP">GBP - British Pound</option>
                   </select>
+                </label>
+                <label>
+                  Discount reason <span className="admin-hint">Optional · shown as a highlighted offer</span>
+                  <input
+                    maxLength={180}
+                    value={courseFields.discountReason}
+                    onChange={(event) =>
+                      setCourseFields({
+                        ...courseFields,
+                        discountReason: event.target.value,
+                      })
+                    }
+                  />
                 </label>
               </div>
               <label>
@@ -1430,13 +1592,10 @@ export function CourseManager() {
                   <label>
                     Module
                     <select
-                      required
-                      value={activeModuleId}
+                      value={activeModuleId || "none"}
                       onChange={(event) => setSelectedModuleId(event.target.value)}
                     >
-                      {selectedCourse.modules.length === 0 && (
-                        <option value="">Create a module first</option>
-                      )}
+                      <option value="none">Optional - use General module</option>
                       {selectedCourse.modules.map((module) => (
                         <option key={module.id} value={module.id}>
                           {module.title}
@@ -1457,7 +1616,6 @@ export function CourseManager() {
                     Lecture description
                     <textarea
                       maxLength={2000}
-                      required
                       rows={3}
                       value={lectureDescription}
                       onChange={(event) =>
@@ -1473,7 +1631,6 @@ export function CourseManager() {
                       onChange={(event) =>
                         setVideoFile(event.target.files?.[0] ?? null)
                       }
-                      required
                       type="file"
                     />
                   </label>
@@ -1510,7 +1667,7 @@ export function CourseManager() {
                   </label>
                   <button
                     className="button"
-                    disabled={pending || !activeModuleId}
+                    disabled={pending}
                     type="submit"
                   >
                     {pending ? "Uploading…" : "Upload lecture"}
@@ -1526,12 +1683,65 @@ export function CourseManager() {
                         <header>
                           <div>
                             <span className="eyebrow">Module</span>
-                            <h4>{module.title}</h4>
+                            {editingModuleId === module.id ? (
+                              <div className="admin-inline-edit">
+                                <input
+                                  maxLength={120}
+                                  value={editingModuleTitle}
+                                  onChange={(event) =>
+                                    setEditingModuleTitle(event.target.value)
+                                  }
+                                />
+                                <button
+                                  className="admin-secondary-button"
+                                  disabled={pending}
+                                  onClick={() => saveModule(module)}
+                                  type="button"
+                                >
+                                  Save
+                                </button>
+                                <button
+                                  className="admin-secondary-button"
+                                  disabled={pending}
+                                  onClick={() => setEditingModuleId(null)}
+                                  type="button"
+                                >
+                                  Cancel
+                                </button>
+                              </div>
+                            ) : (
+                              <h4>{module.title}</h4>
+                            )}
                           </div>
-                          <span>
-                            {moduleLectures.length} lecture
-                            {moduleLectures.length === 1 ? "" : "s"}
-                          </span>
+                          <div>
+                            <span>
+                              {moduleLectures.length} lecture
+                              {moduleLectures.length === 1 ? "" : "s"}
+                            </span>
+                            {editingModuleId !== module.id && (
+                              <>
+                                <button
+                                  className="admin-secondary-button"
+                                  disabled={pending}
+                                  onClick={() => {
+                                    setEditingModuleId(module.id);
+                                    setEditingModuleTitle(module.title);
+                                  }}
+                                  type="button"
+                                >
+                                  Edit
+                                </button>
+                                <button
+                                  className="admin-danger-button"
+                                  disabled={pending}
+                                  onClick={() => deleteModule(module)}
+                                  type="button"
+                                >
+                                  Delete
+                                </button>
+                              </>
+                            )}
+                          </div>
                         </header>
                         <div className="admin-lecture-list">
                           {moduleLectures.map((lecture, index) => (
@@ -1560,7 +1770,6 @@ export function CourseManager() {
                               Lecture description
                               <textarea
                                 maxLength={2000}
-                                required
                                 rows={3}
                                 value={editLectureFields.description}
                                 onChange={(event) =>
@@ -1704,11 +1913,13 @@ export function CourseManager() {
                               {index + 1}. {lecture.title}
                             </strong>
                             <p className="admin-lecture-description">
-                              {lecture.description}
+                              {lecture.description || ""}
                             </p>
-                            <a href={lecture.videoUrl} rel="noreferrer" target="_blank">
-                              Open hosted video
-                            </a>
+                            {lecture.videoUrl && (
+                              <a href={lecture.videoUrl} rel="noreferrer" target="_blank">
+                                Open hosted video
+                              </a>
+                            )}
                             {lecture.resources.length > 0 && (
                               <ul>
                                 {lecture.resources.map((resource) => (
@@ -1754,7 +1965,7 @@ export function CourseManager() {
                               setEditingLectureId(lecture.id);
                               setEditLectureFields({
                                 title: lecture.title,
-                                description: lecture.description,
+                                description: lecture.description ?? "",
                                 durationSeconds: lecture.durationSeconds
                                   ? String(lecture.durationSeconds)
                                   : "",

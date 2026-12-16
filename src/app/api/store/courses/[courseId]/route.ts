@@ -23,6 +23,8 @@ export async function GET(
           language: course.language,
           price: course.price,
           priceAmountMinor: course.priceAmountMinor,
+          listPriceAmountMinor: course.listPriceAmountMinor,
+          discountReason: course.discountReason,
           currency: course.currency,
           imageUrl: course.imageUrl,
           requirements: course.requirements,

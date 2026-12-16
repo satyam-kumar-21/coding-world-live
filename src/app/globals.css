@@ -5486,6 +5486,86 @@ textarea:focus-visible {
   white-space: nowrap;
 }
 
+.store-offer-price {
+  display: grid;
+  justify-items: start;
+  gap: .3rem;
+  color: #fff;
+}
+
+.store-offer-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: .2rem .55rem;
+}
+
+.store-offer-main > strong {
+  color: #fff;
+  font-size: 1.15rem;
+  white-space: nowrap;
+}
+
+.store-offer-price.is-detail {
+  justify-items: start;
+  margin: .15rem 0;
+}
+
+.store-offer-price.is-detail .store-offer-main > strong {
+  color: #17243a;
+  font-size: 2rem;
+  font-weight: 800;
+  letter-spacing: -.055em;
+  line-height: 1.1;
+  padding: 0;
+}
+
+.store-list-price {
+  color: #aab4c2;
+  font-size: .78rem;
+  text-decoration: line-through;
+}
+
+.store-offer-price.is-detail .store-list-price {
+  color: #8791a1;
+  font-size: .86rem;
+}
+
+.store-discount-percent {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.4rem;
+  padding: .2rem .42rem;
+  border-radius: 999px;
+  color: #d6ffe5;
+  background: rgba(36, 152, 91, .2);
+  font-size: .65rem;
+  font-weight: 750;
+  white-space: nowrap;
+}
+
+.store-offer-price.is-detail .store-discount-percent {
+  color: #137843;
+  background: #e4f7eb;
+}
+
+.store-discount-reason {
+  margin-top: .12rem;
+  padding: .38rem .55rem;
+  border: 1px solid rgba(255, 190, 83, .4);
+  border-radius: .4rem;
+  color: #ffe0a6;
+  background: rgba(153, 94, 21, .22);
+  font-size: .72rem;
+  font-weight: 650;
+}
+
+.store-offer-price.is-detail .store-discount-reason {
+  border-color: #f1d49a;
+  color: #80520c;
+  background: #fff7e6;
+}
+
 .course-purchase-action {
   display: grid;
   justify-items: end;

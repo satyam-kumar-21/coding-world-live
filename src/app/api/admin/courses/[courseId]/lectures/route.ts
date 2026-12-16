@@ -77,27 +77,31 @@ function readLecture(body: unknown) {
     typeof values.title !== "string" ||
     !values.title.trim() ||
     values.title.length > 120 ||
-    typeof values.description !== "string" ||
-    !values.description.trim() ||
-    values.description.length > 2000 ||
+    (values.description !== undefined &&
+      (typeof values.description !== "string" ||
+        values.description.length > 2000)) ||
     (values.durationSeconds !== undefined &&
       (typeof values.durationSeconds !== "number" ||
         !Number.isSafeInteger(values.durationSeconds) ||
         values.durationSeconds < 1 ||
         values.durationSeconds > 86400)) ||
-    typeof values.moduleId !== "string" ||
-    !values.moduleId ||
-    values.moduleId.length > 128 ||
-    typeof values.videoId !== "string" ||
-    !values.videoId ||
-    typeof values.videoUrl !== "string" ||
-    !values.videoUrl.startsWith("https://") ||
+    (values.moduleId !== undefined &&
+      (typeof values.moduleId !== "string" ||
+        !values.moduleId ||
+        values.moduleId.length > 128)) ||
+    (values.videoId !== undefined &&
+      (typeof values.videoId !== "string" || !values.videoId)) ||
+    (values.videoUrl !== undefined &&
+      (typeof values.videoUrl !== "string" ||
+        !values.videoUrl.startsWith("https://"))) ||
+    (values.videoId === undefined) !== (values.videoUrl === undefined) ||
     (values.thumbnailUrl !== undefined &&
       (typeof values.thumbnailUrl !== "string" ||
         !values.thumbnailUrl.startsWith("https://"))) ||
-    !Array.isArray(values.resources) ||
-    values.resources.length > 30 ||
-    values.resources.some(
+    (values.resources !== undefined &&
+      (!Array.isArray(values.resources) ||
+        values.resources.length > 30 ||
+        values.resources.some(
       (item) =>
         typeof item !== "object" ||
         item === null ||
@@ -106,11 +110,11 @@ function readLecture(body: unknown) {
         typeof item.fileName !== "string" ||
         typeof item.url !== "string" ||
         !item.url.startsWith("https://"),
-    )
+        )))
   ) {
-    throw new AdminError("Enter a title, description, video, and valid resources.", 400);
+    throw new AdminError("Enter a valid lecture title and optional details.", 400);
   }
-  const resources = values.resources.map((item) => {
+  const resources = Array.isArray(values.resources) ? values.resources.map((item) => {
     const resource = item as Record<string, unknown>;
     if (
       typeof resource.id !== "string" ||
@@ -126,17 +130,19 @@ function readLecture(body: unknown) {
       fileName: resource.fileName,
       url: resource.url,
     };
-  });
+  }) : [];
   return {
     id: randomUUID(),
-    moduleId: values.moduleId,
+    ...(typeof values.moduleId === "string" ? { moduleId: values.moduleId } : {}),
     title: values.title.trim(),
-    description: values.description.trim(),
+    ...(typeof values.description === "string" && values.description.trim()
+      ? { description: values.description.trim() }
+      : {}),
     ...(typeof values.durationSeconds === "number"
       ? { durationSeconds: values.durationSeconds }
       : {}),
-    videoId: values.videoId,
-    videoUrl: values.videoUrl,
+    ...(typeof values.videoId === "string" ? { videoId: values.videoId } : {}),
+    ...(typeof values.videoUrl === "string" ? { videoUrl: values.videoUrl } : {}),
     ...(typeof values.thumbnailUrl === "string"
       ? { thumbnailUrl: values.thumbnailUrl }
       : {}),
@@ -153,11 +159,11 @@ function readLectureUpdate(body: unknown) {
     typeof body.title !== "string" ||
     !body.title.trim() ||
     body.title.length > 120 ||
-    typeof body.description !== "string" ||
-    !body.description.trim() ||
-    body.description.length > 2000
+    (body.description !== undefined &&
+      (typeof body.description !== "string" ||
+        body.description.length > 2000))
   ) {
-    throw new AdminError("Enter a valid lecture title and description.", 400);
+    throw new AdminError("Enter a valid lecture title.", 400);
   }
 
   const hasVideoId = Object.hasOwn(body, "videoId");
@@ -222,7 +228,9 @@ function readLectureUpdate(body: unknown) {
   }
   return {
     title: body.title.trim(),
-    description: body.description.trim(),
+    ...(typeof body.description === "string"
+      ? { description: body.description.trim() }
+      : {}),
     ...(videoId && videoUrl ? { videoId, videoUrl } : {}),
     ...(thumbnailUrl !== undefined ? { thumbnailUrl } : {}),
     ...(resources !== undefined ? { resources } : {}),

@@ -44,6 +44,31 @@ export function readCourseDetails(body: unknown): CourseDetails {
       400,
     );
   }
+  const rawListAmount = values.listPriceAmount;
+  const listAmount =
+    typeof rawListAmount === "string" && rawListAmount.trim()
+      ? Number(rawListAmount)
+      : Number.NaN;
+  if (
+    !Number.isFinite(listAmount) ||
+    listAmount < amount ||
+    listAmount > 1_000_000 ||
+    !/^\d{1,7}(?:\.\d{1,2})?$/.test(String(rawListAmount).trim())
+  ) {
+    throw new AdminError(
+      "Enter a maximum price equal to or above the discounted price.",
+      400,
+    );
+  }
+  const discountReasonValue = values.discountReason;
+  if (
+    discountReasonValue !== undefined &&
+    (typeof discountReasonValue !== "string" || discountReasonValue.length > 180)
+  ) {
+    throw new AdminError("Discount reason must be 180 characters or fewer.", 400);
+  }
+  const discountReason =
+    typeof discountReasonValue === "string" ? discountReasonValue.trim() : "";
   const currency = text("currency", 3).toUpperCase();
   if (!["INR", "USD", "EUR", "GBP"].includes(currency)) {
     throw new AdminError("Choose INR, USD, EUR, or GBP as the course currency.", 400);
@@ -73,6 +98,8 @@ export function readCourseDetails(body: unknown): CourseDetails {
     language: text("language", 40),
     price: `${amount.toFixed(2)} ${currency}`,
     priceAmountMinor: Math.round(amount * 100),
+    listPriceAmountMinor: Math.round(listAmount * 100),
+    ...(discountReason ? { discountReason } : {}),
     currency,
     imageUrl,
     requirements: textList("requirements"),

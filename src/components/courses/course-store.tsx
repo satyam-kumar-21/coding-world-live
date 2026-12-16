@@ -29,6 +29,8 @@ type StoreCourse = {
   language: string;
   price: string;
   priceAmountMinor?: number;
+  listPriceAmountMinor?: number;
+  discountReason?: string;
   currency?: string;
   imageUrl?: string;
   modules?: { id: string; title: string }[];
@@ -211,6 +213,48 @@ function formatPrice(amount: number | undefined, currency: string | undefined, f
   }
 }
 
+function CoursePrice({
+  course,
+  detail = false,
+}: {
+  course: Pick<
+    StoreCourse,
+    "price" | "priceAmountMinor" | "listPriceAmountMinor" | "discountReason" | "currency"
+  >;
+  detail?: boolean;
+}) {
+  const amount = course.priceAmountMinor;
+  const listAmount = course.listPriceAmountMinor ?? amount;
+  const hasDiscount =
+    typeof amount === "number" &&
+    typeof listAmount === "number" &&
+    listAmount > amount;
+  const discountPercent =
+    hasDiscount && listAmount
+      ? Math.round(((listAmount - amount) / listAmount) * 100)
+      : 0;
+  return (
+    <div className={`store-offer-price${detail ? " is-detail" : ""}`}>
+      <div className="store-offer-main">
+        <strong className={detail ? "store-enrollment-price" : undefined}>
+          {formatPrice(amount, course.currency, course.price)}
+        </strong>
+        {hasDiscount && (
+          <>
+            <span className="store-list-price">
+              {formatPrice(listAmount, course.currency, course.price)}
+            </span>
+            <span className="store-discount-percent">{discountPercent}% off</span>
+          </>
+        )}
+      </div>
+      {hasDiscount && course.discountReason && (
+        <span className="store-discount-reason">{course.discountReason}</span>
+      )}
+    </div>
+  );
+}
+
 function formatLectureDuration(seconds?: number) {
   if (!seconds || !Number.isFinite(seconds) || seconds < 1) return "";
   const rounded = Math.round(seconds);
@@ -288,7 +332,7 @@ export function CourseStore() {
                     <p>{course.subtitle}</p>
                     <div className="store-course-facts"><span><BookOpen size={14} /> {course.lectureCount} lessons</span><span><CircleCheck size={14} /> 2-year access</span></div>
                     <div className="store-course-bottom">
-                      <strong>{formatPrice(course.priceAmountMinor, course.currency, course.price)}</strong>
+                      <CoursePrice course={course} />
                       <CoursePurchaseButton course={course} onNeedLogin={() => setAuthOpen(true)} user={user} />
                     </div>
                   </div>
@@ -419,10 +463,7 @@ export function CourseDetailClient({ courseId }: { courseId: string }) {
                 )}
               </div>
               <div className="store-enrollment-body">
-                <span className="store-enrollment-label">Two-year course access</span>
-                <strong className="store-enrollment-price">
-                  {formatPrice(course.priceAmountMinor, course.currency, course.price)}
-                </strong>
+                <CoursePrice course={course} detail />
                 <CoursePurchaseButton
                   course={course}
                   onNeedLogin={() => setAuthOpen(true)}

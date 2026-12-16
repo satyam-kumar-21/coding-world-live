@@ -24,9 +24,9 @@ type LearnerLecture = {
   id: string;
   moduleId: string;
   title: string;
-  description: string;
+  description?: string;
   durationSeconds?: number;
-  videoUrl: string;
+  videoUrl?: string;
   thumbnailUrl?: string;
   resources: { id: string; title: string; fileName: string; url: string }[];
 };
@@ -139,7 +139,13 @@ export function CoursePlayer({ courseId }: { courseId: string }) {
             {selectedLecture ? (
               <>
                 <div className="learner-video-frame">
-                  {selectedLecture.thumbnailUrl && !videoStarted ? (
+                  {!selectedLecture.videoUrl ? (
+                    <div className="store-empty">
+                      <BookOpen size={24} />
+                      <strong>{selectedLecture.title}</strong>
+                      <span>The lecture video has not been added yet.</span>
+                    </div>
+                  ) : selectedLecture.thumbnailUrl && !videoStarted ? (
                     <button
                       aria-label={`Play ${selectedLecture.title}`}
                       className="learner-video-poster"
@@ -153,7 +159,7 @@ export function CoursePlayer({ courseId }: { courseId: string }) {
                     <iframe allow="accelerometer; gyroscope; autoplay; encrypted-media; picture-in-picture;" allowFullScreen referrerPolicy="strict-origin-when-cross-origin" src={selectedLecture.videoUrl} title={selectedLecture.title} />
                   )}
                 </div>
-                <article className="learner-lesson-description"><span className="admin-kicker">CURRENT LESSON</span><h2>{selectedLecture.title}</h2><p>{selectedLecture.description}</p></article>
+                <article className="learner-lesson-description"><span className="admin-kicker">CURRENT LESSON</span><h2>{selectedLecture.title}</h2>{selectedLecture.description && <p>{selectedLecture.description}</p>}</article>
                 <section className="learner-resources"><span className="admin-kicker">LESSON RESOURCES</span>{selectedLecture.resources.length ? selectedLecture.resources.map((resource) => <a href={resource.url} key={resource.id} rel="noreferrer" target="_blank"><Download size={15} /><span><strong>{resource.title}</strong><small>{resource.fileName}</small></span></a>) : <p>No resources for this lesson.</p>}</section>
               </>
             ) : <div className="store-empty"><BookOpen size={24} /><strong>Lessons are being prepared</strong><span>Please check back soon.</span></div>}
