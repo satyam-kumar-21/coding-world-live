@@ -42,6 +42,7 @@ type UserDocument = Document & {
   phone?: string;
   passwordHash: string;
   emailVerifiedAt: Date;
+  accountStatus?: "active" | "suspended";
   authVersion: number;
   createdAt: Date;
   updatedAt: Date;
@@ -575,6 +576,7 @@ export async function verifyRegistrationOtp(
     ...(pending.phone ? { phone: pending.phone } : {}),
     passwordHash: pending.passwordHash,
     emailVerifiedAt: now,
+    accountStatus: "active",
     authVersion: 0,
     createdAt: now,
     updatedAt: now,
@@ -625,6 +627,9 @@ export async function signIn(
   }
   if (!(await verifyPassword(password, user.passwordHash))) {
     throw new AuthError("Email or password is incorrect.", 401);
+  }
+  if (user.accountStatus === "suspended") {
+    throw new AuthError("This account is currently suspended.", 403);
   }
 
   const sessionToken = await createSession(collections, user);
@@ -759,7 +764,13 @@ export async function getSessionUser(
   if (!session) return null;
 
   const user = await collections.users.findOne({ _id: session.userId });
-  if (!user || user.authVersion !== session.authVersion) return null;
+  if (
+    !user ||
+    user.authVersion !== session.authVersion ||
+    user.accountStatus === "suspended"
+  ) {
+    return null;
+  }
   return toAuthUser(user);
 }
 

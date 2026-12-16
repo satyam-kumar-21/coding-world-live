@@ -20,7 +20,7 @@ export function SiteFooter() {
             <Link href="/about">Our story</Link>
             <Link href="/roadmap">Learning roadmaps</Link>
             <Link href="/notes">Notes & resources</Link>
-            <Link href="/courses">Upcoming courses</Link>
+            <Link href="/courses">Courses</Link>
           </div>
           <div className="footer-column">
             <span className="footer-label">Keep in touch</span>

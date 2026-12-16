@@ -1,7 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { RouteScroll } from "@/components/animations/route-scroll";
-import { SiteFooter } from "@/components/layout/site-footer";
-import { SiteHeader } from "@/components/layout/site-header";
+import { SiteChrome } from "@/components/layout/site-chrome";
 import { siteConfig } from "@/lib/site";
 import "./globals.css";
 
@@ -49,10 +47,7 @@ export default function RootLayout({
         <a className="skip-link" href="#main-content">
           Skip to content
         </a>
-        <SiteHeader />
-        <RouteScroll />
-        <main id="main-content">{children}</main>
-        <SiteFooter />
+        <SiteChrome>{children}</SiteChrome>
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }}

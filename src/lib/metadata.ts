@@ -5,18 +5,21 @@ type PageMetadata = {
   title: string;
   description: string;
   path: string;
+  noIndex?: boolean;
 };
 
 export function createPageMetadata({
   title,
   description,
   path,
+  noIndex = false,
 }: PageMetadata): Metadata {
   const canonical = new URL(path, siteConfig.url).toString();
 
   return {
     title: { absolute: title },
     description,
+    ...(noIndex ? { robots: { index: false, follow: false } } : {}),
     alternates: { canonical },
     openGraph: {
       type: "website",
