@@ -17,7 +17,9 @@ export async function GET(
     }
     const { courseId } = await context.params;
     const courses = await listLearnerCourses(user.email);
-    const course = courses.find((item) => item._id === courseId);
+    const course = courses.find((item) =>
+      item._id === courseId || item.slug === courseId,
+    );
     if (!course) throw new AdminError("You do not have access to this course.", 403);
     return NextResponse.json(
       { course },

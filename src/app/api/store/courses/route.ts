@@ -10,6 +10,7 @@ export async function GET() {
       {
         courses: courses.map((course) => ({
           id: course._id,
+          slug: course.slug,
           title: course.title,
           subtitle: course.subtitle,
           description: course.description,

@@ -15,6 +15,7 @@ type Lecture = {
   moduleId: string;
   title: string;
   description: string;
+  durationSeconds?: number;
   videoId: string;
   videoUrl: string;
   thumbnailUrl?: string;
@@ -120,6 +121,24 @@ function thumbnailError(file: File) {
     return "Thumbnail images must be 5 MB or smaller.";
   }
   return "";
+}
+
+function getVideoDuration(file: File): Promise<number | undefined> {
+  return new Promise((resolve) => {
+    const video = document.createElement("video");
+    const url = URL.createObjectURL(file);
+    video.preload = "metadata";
+    video.onloadedmetadata = () => {
+      const duration = Number.isFinite(video.duration) ? Math.round(video.duration) : undefined;
+      URL.revokeObjectURL(url);
+      resolve(duration);
+    };
+    video.onerror = () => {
+      URL.revokeObjectURL(url);
+      resolve(undefined);
+    };
+    video.src = url;
+  });
 }
 
 function uploadFile<T>(
@@ -506,6 +525,7 @@ export function CourseManager() {
   const [editLectureFields, setEditLectureFields] = useState({
     title: "",
     description: "",
+    durationSeconds: "",
     thumbnailUrl: "",
   });
   const [editLectureThumbnailFile, setEditLectureThumbnailFile] =
@@ -634,6 +654,7 @@ export function CourseManager() {
         lectureTitle.trim(),
         trackUpload("Lecture video"),
       );
+      const durationSeconds = await getVideoDuration(videoFile);
 
       const uploadedResources: UploadedResource[] = [];
       for (const [index, file] of resourceFiles.entries()) {
@@ -657,6 +678,7 @@ export function CourseManager() {
             description: lectureDescription,
             moduleId: activeModuleId,
             ...uploadedVideo,
+            ...(durationSeconds ? { durationSeconds } : {}),
             ...(thumbnailUrl ? { thumbnailUrl } : {}),
             resources: uploadedResources,
           }),
@@ -816,10 +838,22 @@ export function CourseManager() {
       setMessage("Each resource file must be 25 MB or smaller.");
       return;
     }
+    const enteredDuration = editLectureFields.durationSeconds.trim();
+    const parsedDuration = enteredDuration ? Number(enteredDuration) : undefined;
+    if (
+      parsedDuration !== undefined &&
+      (!Number.isSafeInteger(parsedDuration) ||
+        parsedDuration < 1 ||
+        parsedDuration > 86400)
+    ) {
+      setMessage("Lecture duration must be between 1 and 86400 whole seconds.");
+      return;
+    }
     setPending(true);
     setUploadProgress(null);
     setMessage("");
     let uploadedVideo: UploadedVideo | undefined;
+    let durationSeconds = parsedDuration;
     const uploadedResources: UploadedResource[] = [];
     let bunnyUploadsSucceeded = false;
     try {
@@ -840,6 +874,7 @@ export function CourseManager() {
           editLectureFields.title.trim(),
           trackUpload("Replacement video"),
         );
+        durationSeconds = (await getVideoDuration(editVideoFile)) ?? durationSeconds;
         bunnyUploadsSucceeded = true;
       }
 
@@ -870,6 +905,7 @@ export function CourseManager() {
             description: editLectureFields.description,
             thumbnailUrl,
             ...(uploadedVideo ?? {}),
+            ...(durationSeconds ? { durationSeconds } : {}),
             resources: [...resources, ...uploadedResources],
           }),
         },
@@ -1536,6 +1572,23 @@ export function CourseManager() {
                               />
                             </label>
                             <label>
+                              Lecture duration <span className="admin-hint">Seconds · optional; detected automatically when uploading a video</span>
+                              <input
+                                inputMode="numeric"
+                                max="86400"
+                                min="1"
+                                step="1"
+                                type="number"
+                                value={editLectureFields.durationSeconds}
+                                onChange={(event) =>
+                                  setEditLectureFields({
+                                    ...editLectureFields,
+                                    durationSeconds: event.target.value,
+                                  })
+                                }
+                              />
+                            </label>
+                            <label>
                               Lecture thumbnail URL
                               <input
                                 maxLength={2000}
@@ -1702,6 +1755,9 @@ export function CourseManager() {
                               setEditLectureFields({
                                 title: lecture.title,
                                 description: lecture.description,
+                                durationSeconds: lecture.durationSeconds
+                                  ? String(lecture.durationSeconds)
+                                  : "",
                                 thumbnailUrl: lecture.thumbnailUrl ?? "",
                               });
                               setEditLectureThumbnailFile(null);

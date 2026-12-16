@@ -5,7 +5,7 @@ import { createPageMetadata } from "@/lib/metadata";
 export const metadata = createPageMetadata({
   title: "Programming Courses | Coding World",
   description:
-    "Browse practical programming and technology courses from Coding World. Learn with clear lessons, useful resources, and lifetime access.",
+    "Browse practical programming and technology courses from Coding World. Learn with clear lessons, useful resources, and two-year course access.",
   path: "/courses",
 });
 

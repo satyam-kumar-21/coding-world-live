@@ -50,6 +50,7 @@ export type CourseLecture = {
   moduleId?: string;
   title: string;
   description: string;
+  durationSeconds?: number;
   videoId: string;
   videoUrl: string;
   thumbnailUrl?: string;
@@ -63,6 +64,7 @@ export type OrderStatus = "pending" | "paid" | "failed" | "refunded";
 
 type CourseDocument = Document & {
   _id: ObjectId;
+  slug?: string;
   title: string;
   subtitle: string;
   description: string;
@@ -118,6 +120,7 @@ type EnrollmentDocument = Document & {
   courseId: ObjectId;
   orderId: ObjectId;
   createdAt: Date;
+  expiresAt?: Date;
 };
 
 type AdminCollections = {
@@ -327,9 +330,21 @@ function serializeCourse(course: CourseDocument) {
   return {
     ...course,
     _id: course._id.toHexString(),
+    slug: course.slug ?? slugify(course.title),
     modules,
     lectures,
   };
+}
+
+export function slugify(value: string) {
+  return value
+    .toLowerCase()
+    .trim()
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 120) || "course";
 }
 
 export async function listAdminCourses() {
@@ -344,6 +359,7 @@ export async function createCourse(details: CourseDetails) {
   const course: CourseDocument = {
     _id: new ObjectId(),
     ...details,
+    slug: slugify(details.title),
     status: "inactive",
     modules: [],
     lectures: [],
@@ -361,15 +377,16 @@ export async function updateCourseDetails(
   const { courses } = await getCollections();
   const courseId = courseObjectId(courseIdInput);
   const { imageUrl, ...fields } = details;
+  const fieldsWithSlug = { ...fields, slug: slugify(details.title) };
   const result = imageUrl
     ? await courses.updateOne(
         { _id: courseId },
-        { $set: { ...fields, imageUrl, updatedAt: new Date() } },
+        { $set: { ...fieldsWithSlug, imageUrl, updatedAt: new Date() } },
       )
     : await courses.updateOne(
         { _id: courseId },
         {
-          $set: { ...fields, updatedAt: new Date() },
+          $set: { ...fieldsWithSlug, updatedAt: new Date() },
           $unset: { imageUrl: "" },
         },
       );
@@ -394,7 +411,15 @@ export async function beginCourseOrder(
   ]);
   if (!user) throw new AdminError("Sign in with an active learner account.", 401);
   if (!course) throw new AdminError("This course is not available for purchase.", 404);
-  if (await enrollments.findOne({ userId: user._id, courseId })) {
+  const existingEnrollment = await enrollments.findOne({ userId: user._id, courseId });
+  if (
+    existingEnrollment &&
+    (
+      existingEnrollment.expiresAt
+        ? existingEnrollment.expiresAt.getTime() > Date.now()
+        : existingEnrollment.createdAt.getTime() + 2 * 365 * 24 * 60 * 60 * 1000 > Date.now()
+    )
+  ) {
     throw new AdminError("You already have access to this course.", 409);
   }
   if (
@@ -556,6 +581,7 @@ export async function markOrderPaid(
         courseId: order.courseId,
         orderId: order._id,
         createdAt: now,
+        expiresAt: new Date(now.getTime() + 2 * 365 * 24 * 60 * 60 * 1000),
       },
     },
     { upsert: true },
@@ -571,13 +597,28 @@ export async function listLearnerCourses(userEmail: string) {
   );
   if (!user) throw new AdminError("Sign in with an active learner account.", 401);
   const enrolled = await enrollments.find({ userId: user._id }).toArray();
-  const ids = enrolled.map((item) => item.courseId);
+  const now = Date.now();
+  const activeEnrollments = enrolled.filter((item) =>
+    item.expiresAt
+      ? item.expiresAt.getTime() > now
+      : item.createdAt.getTime() + 2 * 365 * 24 * 60 * 60 * 1000 > now,
+  );
+  const ids = activeEnrollments.map((item) => item.courseId);
   if (ids.length === 0) return [];
   const records = await courses.find({ _id: { $in: ids } }).toArray();
+  const enrollmentByCourseId = new Map(
+    activeEnrollments.map((item) => [
+      item.courseId.toHexString(),
+      item.expiresAt ?? new Date(item.createdAt.getTime() + 2 * 365 * 24 * 60 * 60 * 1000),
+    ]),
+  );
   return records.map((course) => {
     const serialized = serializeCourse(course);
     return {
       ...serialized,
+      accessExpiresAt: enrollmentByCourseId
+        .get(course._id.toHexString())
+        ?.toISOString(),
       lectures: serialized.lectures.filter(
         (lecture) => lecture.status === "active",
       ),
@@ -721,10 +762,14 @@ export async function getPublishedCourses() {
 
 export async function getPublishedCourse(id: string) {
   const { courses } = await getCollections();
-  const course = await courses.findOne({
-    _id: courseObjectId(id),
-    status: "active",
-  });
+  const normalized = id.trim().toLowerCase();
+  let course = /^[\da-f]{24}$/i.test(normalized)
+    ? await courses.findOne({ _id: new ObjectId(normalized), status: "active" })
+    : null;
+  if (!course) {
+    const records = await courses.find({ status: "active" }).toArray();
+    course = records.find((item) => (item.slug ?? slugify(item.title)) === normalized) ?? null;
+  }
   if (!course) throw new AdminError("Course was not found.", 404);
   const serialized = serializeCourse(course);
   return {
@@ -844,6 +889,7 @@ export async function updateCourseLecture(
     description: string;
     videoId?: string;
     videoUrl?: string;
+    durationSeconds?: number;
     thumbnailUrl?: string | null;
     resources?: CourseResource[];
   },
@@ -853,6 +899,7 @@ export async function updateCourseLecture(
   const setFields = {
     "lectures.$.title": details.title,
     "lectures.$.description": details.description,
+    ...(details.durationSeconds ? { "lectures.$.durationSeconds": details.durationSeconds } : {}),
     ...(details.videoId ? { "lectures.$.videoId": details.videoId } : {}),
     ...(details.videoUrl ? { "lectures.$.videoUrl": details.videoUrl } : {}),
     ...(details.resources ? { "lectures.$.resources": details.resources } : {}),

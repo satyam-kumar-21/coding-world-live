@@ -20,6 +20,7 @@ import { useAuthSession, type AuthUser } from "@/lib/auth-client";
 
 type StoreCourse = {
   id: string;
+  slug?: string;
   title: string;
   subtitle: string;
   description: string;
@@ -210,6 +211,16 @@ function formatPrice(amount: number | undefined, currency: string | undefined, f
   }
 }
 
+function formatLectureDuration(seconds?: number) {
+  if (!seconds || !Number.isFinite(seconds) || seconds < 1) return "";
+  const rounded = Math.round(seconds);
+  const hours = Math.floor(rounded / 3600);
+  const minutes = Math.floor((rounded % 3600) / 60);
+  const remainingSeconds = rounded % 60;
+  if (hours > 0) return `${hours}:${String(minutes).padStart(2, "0")}:${String(remainingSeconds).padStart(2, "0")}`;
+  return `${minutes}:${String(remainingSeconds).padStart(2, "0")}`;
+}
+
 export function CourseStore() {
   const [courses, setCourses] = useState<StoreCourse[]>([]);
   const [loading, setLoading] = useState(true);
@@ -243,7 +254,7 @@ export function CourseStore() {
             <div>
               <span className="eyebrow">THE COURSE STORE</span>
               <h2 className="section-title">Choose your next <span className="gradient-text">learning goal.</span></h2>
-              <p className="body-copy">Practical, instructor-led courses with clear lessons, useful resources, and lifetime access.</p>
+              <p className="body-copy">Practical, instructor-led courses with clear lessons, useful resources, and two-year course access.</p>
             </div>
             {user && <Link className="store-learning-link" href="/my-learning"><GraduationCap size={16} /> My learning</Link>}
           </div>
@@ -266,16 +277,16 @@ export function CourseStore() {
             <div className="store-course-grid">
               {courses.map((course) => (
                 <article className="store-course-card" key={course.id}>
-                  <Link aria-label={`View ${course.title}`} className="store-course-art" href={`/courses/${course.id}`}>
+                  <Link aria-label={`View ${course.title}`} className="store-course-art" href={`/courses/${course.slug ?? course.id}`}>
                     {course.imageUrl && <Image alt="" className="store-course-image" fill sizes="(max-width: 620px) 100vw, (max-width: 900px) 50vw, 33vw" src={course.imageUrl} unoptimized />}
                     <span>{course.category}</span>
                     {!course.imageUrl && <strong>{course.title.slice(0, 1)}</strong>}
                   </Link>
                   <div className="store-course-content">
                     <div className="store-course-meta"><span>{course.level}</span><span>{course.language}</span></div>
-                    <Link className="store-course-title" href={`/courses/${course.id}`}>{course.title}</Link>
+                    <Link className="store-course-title" href={`/courses/${course.slug ?? course.id}`}>{course.title}</Link>
                     <p>{course.subtitle}</p>
-                    <div className="store-course-facts"><span><BookOpen size={14} /> {course.lectureCount} lessons</span><span><CircleCheck size={14} /> Lifetime access</span></div>
+                    <div className="store-course-facts"><span><BookOpen size={14} /> {course.lectureCount} lessons</span><span><CircleCheck size={14} /> 2-year access</span></div>
                     <div className="store-course-bottom">
                       <strong>{formatPrice(course.priceAmountMinor, course.currency, course.price)}</strong>
                       <CoursePurchaseButton course={course} onNeedLogin={() => setAuthOpen(true)} user={user} />
@@ -306,6 +317,7 @@ export function CourseDetailClient({ courseId }: { courseId: string }) {
       moduleId: string;
       title: string;
       description: string;
+      durationSeconds?: number;
       thumbnailUrl?: string;
       resources: { id: string; title: string }[];
     }[];
@@ -379,11 +391,6 @@ export function CourseDetailClient({ courseId }: { courseId: string }) {
         <div className="container">
           <div className="store-detail-grid">
             <header className="store-detail-hero">
-              <nav aria-label="Breadcrumb" className="store-detail-breadcrumbs">
-                <Link href="/courses">Courses</Link>
-                <span aria-hidden="true">/</span>
-                <span>{course.category}</span>
-              </nav>
               <span className="store-detail-category">{course.category} · {course.level}</span>
               <h1>{course.title}</h1>
               <p className="store-detail-subtitle">{course.subtitle}</p>
@@ -412,7 +419,7 @@ export function CourseDetailClient({ courseId }: { courseId: string }) {
                 )}
               </div>
               <div className="store-enrollment-body">
-                <span className="store-enrollment-label">Lifetime course access</span>
+                <span className="store-enrollment-label">Two-year course access</span>
                 <strong className="store-enrollment-price">
                   {formatPrice(course.priceAmountMinor, course.currency, course.price)}
                 </strong>
@@ -430,7 +437,7 @@ export function CourseDetailClient({ courseId }: { courseId: string }) {
                   <li><BookOpen size={16} /><span>{course.lectureCount} on-demand {course.lectureCount === 1 ? "lesson" : "lessons"}</span></li>
                   <li><CircleCheck size={16} /><span>{course.modules.length} organized {course.modules.length === 1 ? "module" : "modules"}</span></li>
                   <li><FileDown size={16} /><span>{resourceCount} downloadable resources</span></li>
-                  <li><LockKeyhole size={16} /><span>Lifetime access</span></li>
+                  <li><LockKeyhole size={16} /><span>2-year access</span></li>
                 </ul>
               </div>
             </aside>
@@ -503,6 +510,11 @@ export function CourseDetailClient({ courseId }: { courseId: string }) {
                                   <div>
                                     <h3>{index + 1}. {lecture.title}</h3>
                                     <p>{lecture.description}</p>
+                                    <small className="store-curriculum-lesson-duration">
+                                      {lecture.durationSeconds
+                                        ? `Duration: ${formatLectureDuration(lecture.durationSeconds)}`
+                                        : "Duration unavailable"}
+                                    </small>
                                   </div>
                                   <span className="store-curriculum-lesson-access" title="Enroll to access this lesson">
                                     <LockKeyhole size={14} />
@@ -561,6 +573,7 @@ type CourseDetailData = {
       moduleId: string;
       title: string;
       description: string;
+      durationSeconds?: number;
       thumbnailUrl?: string;
       resources: { id: string; title: string }[];
     }[];

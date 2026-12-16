@@ -14,6 +14,7 @@ export async function GET(
       {
         course: {
           id: course._id,
+          slug: course.slug,
           title: course.title,
           subtitle: course.subtitle,
           description: course.description,
@@ -28,11 +29,12 @@ export async function GET(
           learningOutcomes: course.learningOutcomes,
           lectureCount: course.lectures.length,
           modules: course.modules,
-          lectures: course.lectures.map(({ id, moduleId, title, description, thumbnailUrl, resources }) => ({
+          lectures: course.lectures.map(({ id, moduleId, title, description, durationSeconds, thumbnailUrl, resources }) => ({
             id,
             moduleId,
             title,
             description,
+            durationSeconds,
             thumbnailUrl,
             resources: resources.map(({ id: resourceId, title: resourceTitle }) => ({
               id: resourceId,

@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 
 type LearnerCourse = {
   _id: string;
+  slug?: string;
   title: string;
   subtitle: string;
   description: string;
@@ -24,6 +25,7 @@ type LearnerLecture = {
   moduleId: string;
   title: string;
   description: string;
+  durationSeconds?: number;
   videoUrl: string;
   thumbnailUrl?: string;
   resources: { id: string; title: string; fileName: string; url: string }[];
@@ -81,7 +83,7 @@ export function LearnerLibrary() {
           <div className="store-course-grid learner-course-grid">
             {courses.map((course) => <article className="store-course-card" key={course._id}>
               <div className="store-course-art"><span>{course.category}</span><strong>{course.title.slice(0, 1)}</strong></div>
-              <div className="store-course-content"><div className="store-course-meta"><span>{course.level}</span><span>{course.lectures.length} lessons</span></div><h2 className="store-course-title">{course.title}</h2><p>{course.subtitle}</p><div className="learner-course-access">Lifetime access included</div><div className="store-course-bottom"><span>Ready when you are</span><Link className="learner-continue-link" href={`/learn/${course._id}`}>Continue <BookOpen size={15} /></Link></div></div>
+              <div className="store-course-content"><div className="store-course-meta"><span>{course.level}</span><span>{course.lectures.length} lessons</span></div><h2 className="store-course-title">{course.title}</h2><p>{course.subtitle}</p><div className="learner-course-access">2-year access included</div><div className="store-course-bottom"><span>Ready when you are</span><Link className="learner-continue-link" href={`/learn/${course.slug ?? course._id}`}>Continue <BookOpen size={15} /></Link></div></div>
             </article>)}
           </div>
         )}

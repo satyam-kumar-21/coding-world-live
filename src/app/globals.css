@@ -5856,7 +5856,15 @@ textarea:focus-visible {
   font-size: .69rem;
   line-height: 1.55;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: 1;
+}
+
+.store-curriculum-lesson-duration {
+  display: block;
+  margin-top: .2rem;
+  color: #687995;
+  font-size: .66rem;
+  font-weight: 700;
 }
 
 .store-curriculum-lesson-access {
@@ -6448,6 +6456,31 @@ textarea:focus-visible {
 }
 
 @media (max-width: 620px) {
+  .course-hero {
+    padding: 4.8rem 0 2.2rem;
+  }
+
+  .course-hero-inner {
+    gap: 0;
+  }
+
+  .course-hero h1 {
+    margin: 1rem 0;
+    font-size: clamp(2.35rem, 11vw, 3.25rem);
+  }
+
+  .course-hero .body-copy {
+    font-size: .88rem;
+  }
+
+  .course-signal {
+    display: none;
+  }
+
+  .store-section {
+    padding-top: 2.2rem;
+  }
+
   .store-section-heading {
     align-items: flex-start;
     flex-direction: column;
@@ -6504,7 +6537,17 @@ textarea:focus-visible {
   }
 
   .store-course-art {
-    min-height: 8rem;
+    min-height: 11.5rem;
+  }
+
+  .store-course-art::after {
+    z-index: 0;
+  }
+
+  .store-course-image {
+    z-index: 1;
+    object-fit: contain;
+    opacity: 1;
   }
 
   .store-course-content > p {

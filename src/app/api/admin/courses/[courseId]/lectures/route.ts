@@ -80,6 +80,11 @@ function readLecture(body: unknown) {
     typeof values.description !== "string" ||
     !values.description.trim() ||
     values.description.length > 2000 ||
+    (values.durationSeconds !== undefined &&
+      (typeof values.durationSeconds !== "number" ||
+        !Number.isSafeInteger(values.durationSeconds) ||
+        values.durationSeconds < 1 ||
+        values.durationSeconds > 86400)) ||
     typeof values.moduleId !== "string" ||
     !values.moduleId ||
     values.moduleId.length > 128 ||
@@ -127,6 +132,9 @@ function readLecture(body: unknown) {
     moduleId: values.moduleId,
     title: values.title.trim(),
     description: values.description.trim(),
+    ...(typeof values.durationSeconds === "number"
+      ? { durationSeconds: values.durationSeconds }
+      : {}),
     videoId: values.videoId,
     videoUrl: values.videoUrl,
     ...(typeof values.thumbnailUrl === "string"
@@ -200,12 +208,25 @@ function readLectureUpdate(body: unknown) {
   if (Object.hasOwn(body, "resources")) {
     resources = readUpdatedResources(body.resources);
   }
+  let durationSeconds: number | undefined;
+  if (Object.hasOwn(body, "durationSeconds")) {
+    if (
+      typeof body.durationSeconds !== "number" ||
+      !Number.isSafeInteger(body.durationSeconds) ||
+      body.durationSeconds < 1 ||
+      body.durationSeconds > 86400
+    ) {
+      throw new AdminError("Enter a valid lecture duration.", 400);
+    }
+    durationSeconds = body.durationSeconds;
+  }
   return {
     title: body.title.trim(),
     description: body.description.trim(),
     ...(videoId && videoUrl ? { videoId, videoUrl } : {}),
     ...(thumbnailUrl !== undefined ? { thumbnailUrl } : {}),
     ...(resources !== undefined ? { resources } : {}),
+    ...(durationSeconds !== undefined ? { durationSeconds } : {}),
   };
 }
 
