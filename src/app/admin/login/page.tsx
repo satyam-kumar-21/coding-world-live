@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
+import { readJsonResponse as readJson } from "@/lib/client-response";
 
 export default function AdminLoginPage() {
   const router = useRouter();
@@ -19,10 +20,11 @@ export default function AdminLoginPage() {
       const response = await fetch("/api/admin/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        cache: "no-store",
         body: JSON.stringify({ email, password }),
       });
-      const body: { message?: string } = await response.json();
-      if (!response.ok) throw new Error(body.message || "Could not sign in.");
+      await readJson<{ message?: string }>(response);
       router.push("/admin");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Could not sign in.");
@@ -34,14 +36,14 @@ export default function AdminLoginPage() {
   return (
     <section className="section-space admin-shell">
       <div className="container admin-login-card">
-        <span className="eyebrow">Admin access</span>
-        <h1>Sign in to manage courses.</h1>
+        <span className="eyebrow">ADMIN ACCESS</span>
+        <h1>Admin sign in</h1>
         <p className="muted">
-          Admin credentials are configured privately in the server environment.
+          Sign in with the administrator account configured for this site.
         </p>
         <form className="admin-form" onSubmit={submit}>
           <label>
-            Admin email
+            Email address
             <input
               autoComplete="username"
               type="email"
@@ -60,8 +62,16 @@ export default function AdminLoginPage() {
               required
             />
           </label>
-          {message && <p className="admin-feedback" role="alert">{message}</p>}
-          <button className="button" type="submit" disabled={pending}>
+          {message && (
+            <p className="admin-feedback admin-login-feedback" role="alert">
+              {message}
+            </p>
+          )}
+          <button
+            className="button admin-login-submit"
+            type="submit"
+            disabled={pending}
+          >
             {pending ? "Signing in…" : "Sign in"}
           </button>
         </form>

@@ -4,6 +4,11 @@ import { ArrowLeft, BookOpen, Plus } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
+import * as tus from "tus-js-client";
+import {
+  parseJsonResponse,
+  readJsonResponse as readJson,
+} from "@/lib/client-response";
 
 type Lecture = {
   id: string;
@@ -84,6 +89,13 @@ function courseToFormFields(course: Course): CourseFormFields {
 }
 
 type UploadedVideo = { videoId: string; videoUrl: string };
+type VideoUploadSession = UploadedVideo & {
+  upload: {
+    libraryId: string;
+    expirationTime: number;
+    signature: string;
+  };
+};
 type UploadedThumbnail = { thumbnailUrl: string };
 type UploadedResource = {
   id: string;
@@ -91,6 +103,7 @@ type UploadedResource = {
   fileName: string;
   url: string;
 };
+type UploadProgressCallback = (percentage: number | null) => void;
 
 const thumbnailTypes: Record<string, string[]> = {
   "image/jpeg": ["jpg", "jpeg"],
@@ -109,35 +122,130 @@ function thumbnailError(file: File) {
   return "";
 }
 
-async function readJson<T>(response: Response): Promise<T> {
-  const result: unknown = await response.json();
-  if (!response.ok) {
-    const message =
-      typeof result === "object" &&
-      result !== null &&
-      "message" in result &&
-      typeof result.message === "string"
-        ? result.message
-        : "The request could not be completed.";
-    throw new Error(message);
-  }
-  return result as T;
+function uploadFile<T>(
+  url: string,
+  file: File,
+  onProgress: UploadProgressCallback,
+): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const request = new XMLHttpRequest();
+    request.open("POST", url);
+    request.withCredentials = true;
+    request.setRequestHeader(
+      "Content-Type",
+      file.type || "application/octet-stream",
+    );
+    request.upload.onprogress = (event) => {
+      if (event.lengthComputable) {
+        onProgress(Math.round((event.loaded / event.total) * 100));
+      }
+    };
+    request.upload.onload = () => onProgress(null);
+    request.onload = () => {
+      try {
+        resolve(
+          parseJsonResponse<T>(
+            request.responseText,
+            request.status,
+            request.statusText,
+          ),
+        );
+      } catch (error) {
+        reject(error);
+      }
+    };
+    request.onerror = () => {
+      reject(new Error("A network error interrupted the file upload."));
+    };
+    request.onabort = () => {
+      reject(new Error("The file upload was interrupted."));
+    };
+    request.send(file);
+  });
 }
 
 async function uploadThumbnail(
   file: File,
   scope: "course" | "lecture",
+  onProgress: UploadProgressCallback,
 ): Promise<string> {
-  const response = await fetch(
+  const result = await uploadFile<UploadedThumbnail>(
     `/api/admin/upload/thumbnail?scope=${scope}&fileName=${encodeURIComponent(file.name)}`,
-    {
-      method: "POST",
-      headers: { "Content-Type": file.type },
-      body: file,
-    },
+    file,
+    onProgress,
   );
-  const result = await readJson<UploadedThumbnail>(response);
   return result.thumbnailUrl;
+}
+
+async function uploadVideo(
+  file: File,
+  title: string,
+  onProgress: UploadProgressCallback,
+): Promise<UploadedVideo> {
+  const response = await fetch("/api/admin/upload/video", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ title, fileType: file.type || "video/mp4" }),
+  });
+  const session = await readJson<VideoUploadSession>(response);
+  const fileType = file.type || "video/mp4";
+
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const upload = new tus.Upload(file, {
+        endpoint: "https://video.bunnycdn.com/tusupload",
+        retryDelays: [0, 3000, 5000, 10000, 20000, 60000],
+        headers: {
+          AuthorizationSignature: session.upload.signature,
+          AuthorizationExpire: String(session.upload.expirationTime),
+          VideoId: session.videoId,
+          LibraryId: session.upload.libraryId,
+        },
+        metadata: { filetype: fileType, title },
+        onProgress: (uploaded, total) => {
+          onProgress(total > 0 ? Math.floor((uploaded / total) * 100) : 0);
+        },
+        onError: (error) => reject(new Error(`Bunny Stream upload failed: ${error.message}`)),
+        onSuccess: () => {
+          onProgress(null);
+          resolve();
+        },
+      });
+      upload.start();
+    });
+  } catch (uploadError) {
+    try {
+      const cleanupResponse = await fetch(
+        `/api/admin/upload/video?videoId=${encodeURIComponent(session.videoId)}`,
+        { method: "DELETE" },
+      );
+      await readJson<{ removed: boolean }>(cleanupResponse);
+    } catch (cleanupError) {
+      const uploadMessage =
+        uploadError instanceof Error ? uploadError.message : "The video upload failed.";
+      const cleanupMessage =
+        cleanupError instanceof Error
+          ? cleanupError.message
+          : "The incomplete video could not be removed.";
+      throw new Error(`${uploadMessage} Cleanup also failed: ${cleanupMessage}`);
+    }
+    throw uploadError;
+  }
+
+  return { videoId: session.videoId, videoUrl: session.videoUrl };
+}
+
+async function uploadResource(
+  file: File,
+  courseId: string,
+  onProgress: UploadProgressCallback,
+): Promise<UploadedResource> {
+  const result = await uploadFile<{ resource: UploadedResource }>(
+    `/api/admin/upload/resource?courseId=${encodeURIComponent(courseId)}&fileName=${encodeURIComponent(file.name)}`,
+    file,
+    onProgress,
+  );
+  return result.resource;
 }
 
 function splitLines(value: string) {
@@ -369,6 +477,10 @@ export function CourseManager() {
   const [loading, setLoading] = useState(true);
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState("");
+  const [uploadProgress, setUploadProgress] = useState<{
+    label: string;
+    percentage: number | null;
+  } | null>(null);
   const [courseFields, setCourseFields] = useState({
     title: "",
     subtitle: "",
@@ -410,6 +522,8 @@ export function CourseManager() {
   )
     ? selectedModuleId
     : (selectedCourse?.modules[0]?.id ?? "");
+  const trackUpload = (label: string): UploadProgressCallback => (percentage) =>
+    setUploadProgress({ label, percentage });
 
   const loadCourses = useCallback(async () => {
     const response = await fetch("/api/admin/courses", { cache: "no-store" });
@@ -442,12 +556,17 @@ export function CourseManager() {
   async function createCourse(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setPending(true);
+    setUploadProgress(null);
     setMessage("");
     try {
       let imageUrl = courseFields.imageUrl;
       if (courseThumbnailFile) {
         setMessage("Uploading course thumbnail…");
-        imageUrl = await uploadThumbnail(courseThumbnailFile, "course");
+        imageUrl = await uploadThumbnail(
+          courseThumbnailFile,
+          "course",
+          trackUpload("Course thumbnail"),
+        );
       }
       const response = await fetch("/api/admin/courses", {
         method: "POST",
@@ -486,6 +605,7 @@ export function CourseManager() {
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Could not create course.");
     } finally {
+      setUploadProgress(null);
       setPending(false);
     }
   }
@@ -497,39 +617,36 @@ export function CourseManager() {
       return;
     }
     setPending(true);
+    setUploadProgress(null);
     setMessage("Uploading video, thumbnails, and resources… Keep this page open.");
     let uploadedVideo: UploadedVideo | undefined;
     try {
       let thumbnailUrl: string | undefined;
       if (lectureThumbnailFile) {
-        thumbnailUrl = await uploadThumbnail(lectureThumbnailFile, "lecture");
+        thumbnailUrl = await uploadThumbnail(
+          lectureThumbnailFile,
+          "lecture",
+          trackUpload("Lecture thumbnail"),
+        );
       }
-      const videoResponse = await fetch(
-        `/api/admin/upload/video?title=${encodeURIComponent(lectureTitle.trim())}`,
-        {
-          method: "POST",
-          headers: { "Content-Type": videoFile.type || "video/mp4" },
-          body: videoFile,
-        },
+      uploadedVideo = await uploadVideo(
+        videoFile,
+        lectureTitle.trim(),
+        trackUpload("Lecture video"),
       );
-      uploadedVideo = await readJson<UploadedVideo>(videoResponse);
 
       const uploadedResources: UploadedResource[] = [];
-      for (const file of resourceFiles) {
-        const resourceResponse = await fetch(
-          `/api/admin/upload/resource?courseId=${encodeURIComponent(selectedCourse._id)}&fileName=${encodeURIComponent(file.name)}`,
-          {
-            method: "POST",
-            headers: { "Content-Type": file.type || "application/octet-stream" },
-            body: file,
-          },
+      for (const [index, file] of resourceFiles.entries()) {
+        uploadedResources.push(
+          await uploadResource(
+            file,
+            selectedCourse._id,
+            trackUpload(`Resource ${index + 1} of ${resourceFiles.length}`),
+          ),
         );
-        const result = await readJson<{ resource: UploadedResource }>(
-          resourceResponse,
-        );
-        uploadedResources.push(result.resource);
       }
 
+      setUploadProgress({ label: "Saving lecture details", percentage: null });
       const lectureResponse = await fetch(
         `/api/admin/courses/${encodeURIComponent(selectedCourse._id)}/lectures`,
         {
@@ -574,6 +691,7 @@ export function CourseManager() {
         }`,
       );
     } finally {
+      setUploadProgress(null);
       setPending(false);
     }
   }
@@ -639,12 +757,17 @@ export function CourseManager() {
     thumbnailFile: File | null,
   ): Promise<boolean> {
     setPending(true);
+    setUploadProgress(null);
     setMessage("");
     try {
       let imageUrl = fields.imageUrl;
       if (thumbnailFile) {
         setMessage("Uploading course thumbnail…");
-        imageUrl = await uploadThumbnail(thumbnailFile, "course");
+        imageUrl = await uploadThumbnail(
+          thumbnailFile,
+          "course",
+          trackUpload("Course thumbnail"),
+        );
       }
       const response = await fetch(
         `/api/admin/courses/${encodeURIComponent(course._id)}`,
@@ -669,6 +792,7 @@ export function CourseManager() {
       );
       return false;
     } finally {
+      setUploadProgress(null);
       setPending(false);
     }
   }
@@ -693,6 +817,7 @@ export function CourseManager() {
       return;
     }
     setPending(true);
+    setUploadProgress(null);
     setMessage("");
     let uploadedVideo: UploadedVideo | undefined;
     const uploadedResources: UploadedResource[] = [];
@@ -704,43 +829,36 @@ export function CourseManager() {
         thumbnailUrl = await uploadThumbnail(
           editLectureThumbnailFile,
           "lecture",
+          trackUpload("Lecture thumbnail"),
         );
         bunnyUploadsSucceeded = true;
       }
       if (editVideoFile) {
         setMessage("Uploading replacement video…");
-        const videoResponse = await fetch(
-          `/api/admin/upload/video?title=${encodeURIComponent(editLectureFields.title.trim())}`,
-          {
-            method: "POST",
-            headers: { "Content-Type": editVideoFile.type || "video/mp4" },
-            body: editVideoFile,
-          },
+        uploadedVideo = await uploadVideo(
+          editVideoFile,
+          editLectureFields.title.trim(),
+          trackUpload("Replacement video"),
         );
-        uploadedVideo = await readJson<UploadedVideo>(videoResponse);
         bunnyUploadsSucceeded = true;
       }
 
       const resources = lecture.resources.filter(
         (resource) => !removedResourceIds.includes(resource.id),
       );
-      for (const file of editResourceFiles) {
+      for (const [index, file] of editResourceFiles.entries()) {
         setMessage(`Uploading resource ${uploadedResources.length + 1} of ${editResourceFiles.length}…`);
-        const resourceResponse = await fetch(
-          `/api/admin/upload/resource?courseId=${encodeURIComponent(selectedCourse._id)}&fileName=${encodeURIComponent(file.name)}`,
-          {
-            method: "POST",
-            headers: { "Content-Type": file.type || "application/octet-stream" },
-            body: file,
-          },
+        uploadedResources.push(
+          await uploadResource(
+            file,
+            selectedCourse._id,
+            trackUpload(`Resource ${index + 1} of ${editResourceFiles.length}`),
+          ),
         );
-        const result = await readJson<{ resource: UploadedResource }>(
-          resourceResponse,
-        );
-        uploadedResources.push(result.resource);
         bunnyUploadsSucceeded = true;
       }
 
+      setUploadProgress({ label: "Saving lecture details", percentage: null });
       const response = await fetch(
         `/api/admin/courses/${encodeURIComponent(selectedCourse._id)}/lectures`,
         {
@@ -773,6 +891,7 @@ export function CourseManager() {
         }`,
       );
     } finally {
+      setUploadProgress(null);
       setPending(false);
     }
   }
@@ -860,6 +979,32 @@ export function CourseManager() {
           <p className="admin-feedback" role="status" aria-live="polite">
             {message}
           </p>
+        )}
+        {uploadProgress && (
+          <div
+            className="admin-upload-progress"
+            role="status"
+            aria-live="polite"
+          >
+            <div className="admin-upload-progress-heading">
+              <span>{uploadProgress.label}</span>
+              <span>
+                {uploadProgress.percentage === null
+                  ? "Finalizing…"
+                  : `${uploadProgress.percentage}%`}
+              </span>
+            </div>
+            <progress
+              aria-label={`${uploadProgress.label} progress`}
+              max={100}
+              value={uploadProgress.percentage ?? undefined}
+            />
+            <p>
+              {uploadProgress.percentage === null
+                ? "The file transfer is complete. Waiting for Bunny and saving course details."
+                : "Uploading file… Keep this page open until the upload finishes."}
+            </p>
+          </div>
         )}
 
         <div className="admin-grid admin-course-view-grid">

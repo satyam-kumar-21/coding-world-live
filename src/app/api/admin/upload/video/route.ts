@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import {
   AdminError,
@@ -20,11 +21,11 @@ function errorResponse(error: unknown) {
     );
   }
   console.error(
-    "Bunny Stream upload failed:",
+    "Bunny Stream upload setup failed:",
     error instanceof Error ? error.name : "UnknownError",
   );
   return NextResponse.json(
-    { message: "Video upload failed. Check Bunny Stream configuration and retry." },
+    { message: "Video upload could not be prepared. Check Bunny Stream configuration and retry." },
     { status: 502, headers: { "Cache-Control": "no-store" } },
   );
 }
@@ -45,16 +46,24 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const title = new URL(request.url).searchParams.get("title")?.trim();
+    let payload: unknown;
+    try {
+      payload = await request.json();
+    } catch {
+      throw new AdminError("The video upload request was invalid.", 400);
+    }
+    const title =
+      isRecord(payload) && typeof payload.title === "string"
+        ? payload.title.trim()
+        : "";
+    const fileType =
+      isRecord(payload) && typeof payload.fileType === "string"
+        ? payload.fileType
+        : "";
     if (!title || title.length > 120) {
       throw new AdminError("Enter a valid lecture title.", 400);
     }
-    const contentLength = Number(request.headers.get("content-length") ?? "0");
-    if (!request.body || !Number.isFinite(contentLength) || contentLength < 1) {
-      throw new AdminError("Choose a video file to upload.", 400);
-    }
-    const contentType = request.headers.get("content-type") ?? "";
-    if (!contentType.startsWith("video/")) {
+    if (!fileType.startsWith("video/")) {
       throw new AdminError("Upload a supported video file.", 415);
     }
 
@@ -80,55 +89,61 @@ export async function POST(request: NextRequest) {
     }
 
     const videoId = created.guid;
-    try {
-      const uploadInit = {
-        method: "PUT",
-        headers: {
-          AccessKey: apiKey,
-          "Content-Type": contentType,
-        },
-        body: request.body,
-        duplex: "half" as const,
-        cache: "no-store" as const,
-      } satisfies RequestInit & { duplex: "half" };
-      const uploadResponse = await fetch(
-        `${baseUrl}/videos/${encodeURIComponent(videoId)}`,
-        uploadInit,
-      );
-      if (!uploadResponse.ok) {
-        throw new AdminError(
-          `Bunny Stream rejected the video upload (${uploadResponse.status}).`,
-          502,
-        );
-      }
-    } catch (error) {
-      try {
-        const cleanupResponse = await fetch(
-          `${baseUrl}/videos/${encodeURIComponent(videoId)}`,
-          {
-            method: "DELETE",
-            headers: { AccessKey: apiKey },
-            cache: "no-store",
-          },
-        );
-        if (!cleanupResponse.ok) {
-          console.error(
-            "Bunny Stream could not clean up an incomplete video:",
-            cleanupResponse.status,
-          );
-        }
-      } catch (cleanupError) {
-        console.error(
-          "Bunny Stream cleanup failed:",
-          cleanupError instanceof Error ? cleanupError.name : "UnknownError",
-        );
-      }
-      throw error;
+    const expirationTime = Math.floor(Date.now() / 1000) + 24 * 60 * 60;
+    const signature = createHash("sha256")
+      .update(`${libraryId}${apiKey}${expirationTime}${videoId}`)
+      .digest("hex");
+    const videoUrl = `https://iframe.mediadelivery.net/embed/${encodeURIComponent(libraryId)}/${encodeURIComponent(videoId)}`;
+
+    return NextResponse.json(
+      {
+        videoId,
+        videoUrl,
+        upload: { libraryId, expirationTime, signature },
+      },
+      { headers: { "Cache-Control": "no-store" } },
+    );
+  } catch (error) {
+    return errorResponse(error);
+  }
+}
+
+export async function DELETE(request: NextRequest) {
+  try {
+    assertSameOrigin(request);
+    if (!isAdminSessionValid(request.cookies.get(adminSessionCookie)?.value)) {
+      throw new AdminError("Sign in to manage lecture uploads.", 401);
     }
 
-    const playbackUrl = `https://iframe.mediadelivery.net/embed/${encodeURIComponent(libraryId)}/${encodeURIComponent(videoId)}`;
+    const libraryId = process.env.BUNNY_STREAM_LIBRARY_ID;
+    const apiKey = process.env.BUNNY_STREAM_API_KEY;
+    if (!libraryId || !apiKey) {
+      throw new AdminError(
+        "Bunny Stream is not configured. Set BUNNY_STREAM_LIBRARY_ID and BUNNY_STREAM_API_KEY.",
+        503,
+      );
+    }
+
+    const videoId = new URL(request.url).searchParams.get("videoId") ?? "";
+    if (!/^[\da-f-]{36}$/i.test(videoId)) {
+      throw new AdminError("Choose a valid video upload to remove.", 400);
+    }
+    const deleteResponse = await fetch(
+      `https://video.bunnycdn.com/library/${encodeURIComponent(libraryId)}/videos/${encodeURIComponent(videoId)}`,
+      {
+        method: "DELETE",
+        headers: { AccessKey: apiKey },
+        cache: "no-store",
+      },
+    );
+    if (!deleteResponse.ok && deleteResponse.status !== 404) {
+      throw new AdminError(
+        `Bunny Stream could not remove the incomplete video (${deleteResponse.status}).`,
+        502,
+      );
+    }
     return NextResponse.json(
-      { videoId, videoUrl: playbackUrl },
+      { removed: true },
       { headers: { "Cache-Control": "no-store" } },
     );
   } catch (error) {
