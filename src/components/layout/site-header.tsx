@@ -18,17 +18,15 @@ import { siteConfig } from "@/lib/site";
 
 export function SiteHeader() {
   const pathname = usePathname();
-  const {
-    user: sessionUser,
-    error: sessionError,
-    refresh: refreshSession,
-  } = useAuthSession();
+  const { user: sessionUser, error: sessionError } = useAuthSession();
   const [open, setOpen] = useState(false);
   const [authOpen, setAuthOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const [hidden, setHidden] = useState(false);
   const reduceMotion = useReducedMotion();
   const { scrollY, scrollYProgress } = useScroll();
+  const firstName =
+    sessionUser?.name.trim().split(/\s+/)[0] || "learner";
 
   useMotionValueEvent(scrollY, "change", (currentY) => {
     const previousY = scrollY.getPrevious() ?? 0;
@@ -78,13 +76,39 @@ export function SiteHeader() {
           <Link className="nav-cta" href="/roadmap">
             Start exploring <span aria-hidden="true">↗</span>
           </Link>
-          <button
-            className="auth-trigger"
-            type="button"
-            onClick={() => setAuthOpen(true)}
-          >
-            {sessionUser ? "Account" : "Sign in"}
-          </button>
+          {sessionUser ? (
+            <div className="account-menu">
+              <Link
+                aria-current={pathname === "/profile" ? "page" : undefined}
+                className="auth-trigger"
+                href="/profile"
+              >
+                Hi, {firstName}
+              </Link>
+              <nav aria-label="Account links" className="account-menu-dropdown">
+                <Link
+                  aria-current={pathname === "/profile" ? "page" : undefined}
+                  href="/profile"
+                >
+                  Profile <span aria-hidden="true">↗</span>
+                </Link>
+                <Link
+                  aria-current={pathname === "/my-learning" ? "page" : undefined}
+                  href="/my-learning"
+                >
+                  My Learning <span aria-hidden="true">↗</span>
+                </Link>
+              </nav>
+            </div>
+          ) : (
+            <button
+              className="auth-trigger"
+              type="button"
+              onClick={() => setAuthOpen(true)}
+            >
+              Sign in
+            </button>
+          )}
         </div>
         <button
           className="menu-toggle"
@@ -120,16 +144,38 @@ export function SiteHeader() {
                 <span aria-hidden="true">↗</span>
               </Link>
             ))}
-            <button
-              className="mobile-auth-trigger"
-              type="button"
-              onClick={() => {
-                setOpen(false);
-                setAuthOpen(true);
-              }}
-            >
-              {sessionUser ? "Account" : "Sign in"} <span aria-hidden="true">↗</span>
-            </button>
+            {sessionUser ? (
+              <div className="mobile-account-menu">
+                <p>Hi, {firstName}</p>
+                <Link
+                  aria-current={pathname === "/profile" ? "page" : undefined}
+                  className={`mobile-account-link${pathname === "/profile" ? " mobile-active" : ""}`}
+                  href="/profile"
+                  onClick={() => setOpen(false)}
+                >
+                  Profile <span aria-hidden="true">↗</span>
+                </Link>
+                <Link
+                  aria-current={pathname === "/my-learning" ? "page" : undefined}
+                  className={`mobile-account-link${pathname === "/my-learning" ? " mobile-active" : ""}`}
+                  href="/my-learning"
+                  onClick={() => setOpen(false)}
+                >
+                  My Learning <span aria-hidden="true">↗</span>
+                </Link>
+              </div>
+            ) : (
+              <button
+                className="mobile-auth-trigger"
+                type="button"
+                onClick={() => {
+                  setOpen(false);
+                  setAuthOpen(true);
+                }}
+              >
+                Sign in <span aria-hidden="true">↗</span>
+              </button>
+            )}
           </motion.nav>
         )}
       </AnimatePresence>
@@ -137,8 +183,6 @@ export function SiteHeader() {
     <AuthDialog
       open={authOpen}
       onOpenChange={setAuthOpen}
-      currentUser={sessionUser}
-      onSessionChange={refreshSession}
       sessionError={sessionError}
     />
     </>

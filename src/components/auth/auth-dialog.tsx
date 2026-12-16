@@ -3,7 +3,7 @@
 import Image from "next/image";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { X } from "lucide-react";
-import { authRequest, type AuthUser } from "@/lib/auth-client";
+import { authRequest } from "@/lib/auth-client";
 
 type AuthMode =
   | "sign-in"
@@ -11,8 +11,7 @@ type AuthMode =
   | "verify-email"
   | "forgot-password"
   | "verify-reset-otp"
-  | "reset-password"
-  | "account";
+  | "reset-password";
 type AuthField = "name" | "email" | "phone" | "password" | "confirmPassword" | "otp";
 type AuthFields = Record<AuthField, string>;
 const emptyFields: AuthFields = {
@@ -29,14 +28,10 @@ const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export function AuthDialog({
   open,
   onOpenChange,
-  currentUser,
-  onSessionChange,
   sessionError,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  currentUser: AuthUser | null;
-  onSessionChange: () => Promise<void>;
   sessionError: string | null;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -48,9 +43,7 @@ export function AuthDialog({
   const [feedback, setFeedback] = useState("");
   const [feedbackIsError, setFeedbackIsError] = useState(false);
   const [pending, setPending] = useState(false);
-  const [accountUser, setAccountUser] = useState<AuthUser | null>(null);
   const [resetToken, setResetToken] = useState("");
-  const visibleUser = currentUser ?? accountUser;
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -99,7 +92,7 @@ export function AuthDialog({
     setErrors({});
     showFeedback("");
     setResetToken("");
-    setMode(visibleUser ? "account" : "sign-in");
+    setMode("sign-in");
     onOpenChange(false);
   }
 
@@ -164,14 +157,11 @@ export function AuthDialog({
       }
 
       if (mode === "sign-in") {
-        const result = await authRequest<{ user: AuthUser }>("sign-in", {
+        await authRequest("sign-in", {
           email,
           password: fields.password,
         });
-        setAccountUser(result.user);
-        await onSessionChange();
-        setMode("account");
-        showFeedback("You’re signed in.");
+        onOpenChange(false);
         return;
       }
 
@@ -180,9 +170,7 @@ export function AuthDialog({
           email: fields.email,
           otp: fields.otp,
         });
-        await onSessionChange();
-        setMode("account");
-        showFeedback("Your email is verified and you’re signed in.");
+        onOpenChange(false);
         return;
       }
 
@@ -251,26 +239,6 @@ export function AuthDialog({
     }
   }
 
-  async function signOut() {
-    setPending(true);
-    showFeedback("");
-    try {
-      await authRequest("sign-out");
-      setAccountUser(null);
-      await onSessionChange();
-      setMode("sign-in");
-      showFeedback("You’ve signed out.");
-    } catch (error) {
-      showFeedback(
-        error instanceof Error ? error.message : "Could not sign out.",
-        true,
-      );
-    } finally {
-      setPending(false);
-    }
-  }
-
-  const activeMode: AuthMode = currentUser ? "account" : mode;
   const titles: Record<AuthMode, string> = {
     "sign-in": "Welcome back",
     register: "Create your account",
@@ -278,7 +246,6 @@ export function AuthDialog({
     "forgot-password": "Reset your password",
     "verify-reset-otp": "Enter your reset code",
     "reset-password": "Choose a new password",
-    account: "Your account",
   };
   const descriptions: Record<AuthMode, string> = {
     "sign-in": "Sign in to continue learning with Coding World.",
@@ -287,9 +254,6 @@ export function AuthDialog({
     "forgot-password": "Enter the email address linked to your account.",
     "verify-reset-otp": `Enter the code sent to ${fields.email}.`,
     "reset-password": "Your code is verified. Choose a strong new password.",
-    account: visibleUser
-      ? `Signed in as ${visibleUser.email}.`
-      : "Your Coding World account.",
   };
   const displayedFeedback =
     feedback || (open && sessionError ? sessionError : "");
@@ -356,48 +320,11 @@ export function AuthDialog({
 
           <div className="auth-heading">
             <span className="auth-kicker">Learn. Build. Grow.</span>
-            <h2 id="auth-dialog-title">{titles[activeMode]}</h2>
-            <p id="auth-dialog-description">{descriptions[activeMode]}</p>
+            <h2 id="auth-dialog-title">{titles[mode]}</h2>
+            <p id="auth-dialog-description">{descriptions[mode]}</p>
           </div>
 
-          {activeMode === "account" ? (
-            <div className="auth-account">
-              <div className="auth-account-mark" aria-hidden="true">
-                {visibleUser?.name.slice(0, 1).toUpperCase() ?? "✓"}
-              </div>
-              <p>
-                {visibleUser
-                  ? `Welcome, ${visibleUser.name}.`
-                  : "Your email has been verified."}
-              </p>
-              {visibleUser ? (
-                <button
-                  className="auth-submit"
-                  type="button"
-                  disabled={pending}
-                  onClick={signOut}
-                >
-                  {pending ? "Signing out…" : "Sign out"}
-                </button>
-              ) : (
-                <button
-                  className="auth-submit"
-                  type="button"
-                  onClick={() => changeMode("sign-in")}
-                >
-                  Continue to sign in <span aria-hidden="true">↗</span>
-                </button>
-              )}
-              <p
-                className={`auth-feedback${displayedFeedbackIsError ? " is-error" : ""}`}
-                role="status"
-                aria-live="polite"
-              >
-                {displayedFeedback}
-              </p>
-            </div>
-          ) : (
-            <form className="auth-form" onSubmit={handleSubmit} noValidate>
+          <form className="auth-form" onSubmit={handleSubmit} noValidate>
               {mode === "register" && (
                 <div className="auth-field">
                   <label htmlFor="auth-name">Full name</label>
@@ -616,13 +543,12 @@ export function AuthDialog({
               >
                 {displayedFeedback}
               </p>
-            </form>
-          )}
+          </form>
 
-          {(activeMode === "sign-in" || activeMode === "register") && (
+          {(mode === "sign-in" || mode === "register") && (
             <div className="auth-switch">
               <span>
-                {activeMode === "register"
+                {mode === "register"
                   ? "Already have an account?"
                   : "New to Coding World?"}
               </span>
@@ -630,10 +556,10 @@ export function AuthDialog({
                 className="auth-text-button"
                 type="button"
                 onClick={() =>
-                  changeMode(activeMode === "register" ? "sign-in" : "register")
+                  changeMode(mode === "register" ? "sign-in" : "register")
                 }
               >
-                {activeMode === "register" ? "Sign in" : "Create account"}
+                {mode === "register" ? "Sign in" : "Create account"}
               </button>
             </div>
           )}

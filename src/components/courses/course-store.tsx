@@ -215,7 +215,7 @@ export function CourseStore() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [authOpen, setAuthOpen] = useState(false);
-  const { user, error: sessionError, refresh } = useAuthSession();
+  const { user, error: sessionError } = useAuthSession();
 
   useEffect(() => {
     let active = true;
@@ -289,9 +289,7 @@ export function CourseStore() {
         </div>
       </section>
       <AuthDialog
-        currentUser={user}
         onOpenChange={setAuthOpen}
-        onSessionChange={refresh}
         open={authOpen}
         sessionError={sessionError}
       />
@@ -317,7 +315,7 @@ export function CourseDetailClient({ courseId }: { courseId: string }) {
   );
   const [error, setError] = useState("");
   const [authOpen, setAuthOpen] = useState(false);
-  const { user, error: sessionError, refresh } = useAuthSession();
+  const { user, error: sessionError } = useAuthSession();
 
   useEffect(() => {
     let active = true;
@@ -545,9 +543,7 @@ export function CourseDetailClient({ courseId }: { courseId: string }) {
         </div>
       </section>
       <AuthDialog
-        currentUser={user}
         onOpenChange={setAuthOpen}
-        onSessionChange={refresh}
         open={authOpen}
         sessionError={sessionError}
       />
