@@ -25,6 +25,7 @@ type LearnerCourse = {
   title: string;
   subtitle: string;
   description: string;
+  imageUrl?: string;
   category: string;
   level: string;
   price: string;
@@ -287,12 +288,50 @@ export function LearnerLibrary() {
                   ))}
                 </div>
               ) : (
-                <p className="learner-certificates-empty">Complete every lesson in a certificate-enabled course to earn your first certificate.</p>
+                <div className="learner-certificates-empty-state">
+                  <span className="learner-certificates-empty-icon">
+                    <Award aria-hidden="true" size={20} />
+                  </span>
+                  <div>
+                    <strong>
+                      {courses.some((course) => course.certificateEnabled)
+                        ? "Your first certificate is within reach"
+                        : "No certificates available yet"}
+                    </strong>
+                    <p className="learner-certificates-empty">
+                      {courses.some((course) => course.certificateEnabled)
+                        ? "Complete every lesson in a certificate-enabled course to earn your certificate."
+                        : "Certificates will appear here when they are enabled for one of your courses."}
+                    </p>
+                  </div>
+                </div>
               )}
             </section>
+            <div className="learner-courses-heading">
+              <h2>My courses</h2>
+              <span>{courses.length} {courses.length === 1 ? "course" : "courses"}</span>
+            </div>
             <div className="store-course-grid learner-course-grid">
               {courses.map((course) => <article className="store-course-card" key={course._id}>
-                <div className="store-course-art"><span>{course.category}</span><strong>{course.title.slice(0, 1)}</strong></div>
+                <div className="store-course-art">
+                  {course.imageUrl && (
+                    <Image
+                      alt={`${course.title} course cover`}
+                      className="store-course-image"
+                      fill
+                      sizes="(max-width: 620px) 100vw, 320px"
+                      src={course.imageUrl}
+                      unoptimized
+                    />
+                  )}
+                  <span>{course.category}</span>
+                  {!course.imageUrl && (
+                    <div className="learner-course-art-placeholder">
+                      <BookOpen aria-hidden="true" size={28} />
+                      <strong>Course cover</strong>
+                    </div>
+                  )}
+                </div>
                 <div className="store-course-content">
                   <div className="store-course-meta"><span>{course.level}</span><span>{course.lectures.length} lessons</span></div>
                   <h2 className="store-course-title">{course.title}</h2><p>{course.subtitle}</p>
