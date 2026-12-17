@@ -62,6 +62,7 @@ export default function RootLayout({
       url: siteConfig.url,
       logo: `${siteConfig.url}/images/logo.webp`,
       founder: { "@type": "Person", name: siteConfig.founder },
+      sameAs: siteConfig.socialLinks.map(({ href }) => href),
     },
     {
       "@context": "https://schema.org",
