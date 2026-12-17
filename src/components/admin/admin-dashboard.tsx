@@ -1462,7 +1462,7 @@ export function CourseManager() {
                       <article className="admin-course-item" key={course._id}>
                         <div className="admin-course-card-art">
                           {course.imageUrl ? (
-                            <Image alt="" fill sizes="140px" src={course.imageUrl} unoptimized />
+                            <Image alt="" fill sizes="(max-width: 560px) 100vw, 224px" src={course.imageUrl} unoptimized />
                           ) : (
                             <BookOpen aria-hidden="true" size={28} />
                           )}
