@@ -27,6 +27,7 @@ export async function GET(
           discountReason: course.discountReason,
           currency: course.currency,
           imageUrl: course.imageUrl,
+          certificateEnabled: course.certificateEnabled,
           requirements: course.requirements,
           learningOutcomes: course.learningOutcomes,
           lectureCount: course.lectures.length,

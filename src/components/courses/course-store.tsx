@@ -2,6 +2,7 @@
 
 import {
   ArrowUpRight,
+  Award,
   BookOpen,
   ChevronDown,
   CircleCheck,
@@ -18,7 +19,7 @@ import { useEffect, useState } from "react";
 import { AuthDialog } from "@/components/auth/auth-dialog";
 import { useAuthSession, type AuthUser } from "@/lib/auth-client";
 
-type StoreCourse = {
+export type StoreCourse = {
   id: string;
   slug?: string;
   title: string;
@@ -32,6 +33,7 @@ type StoreCourse = {
   listPriceAmountMinor?: number;
   discountReason?: string;
   currency?: string;
+  certificateEnabled?: boolean;
   imageUrl?: string;
   modules?: { id: string; title: string }[];
   learningOutcomes: string[];
@@ -265,14 +267,21 @@ function formatLectureDuration(seconds?: number) {
   return `${minutes}:${String(remainingSeconds).padStart(2, "0")}`;
 }
 
-export function CourseStore() {
-  const [courses, setCourses] = useState<StoreCourse[]>([]);
-  const [loading, setLoading] = useState(true);
+export function CourseStore({
+  initialCourses,
+}: {
+  initialCourses?: StoreCourse[];
+}) {
+  const [courses, setCourses] = useState<StoreCourse[]>(
+    () => initialCourses ?? [],
+  );
+  const [loading, setLoading] = useState(!initialCourses);
   const [error, setError] = useState("");
   const [authOpen, setAuthOpen] = useState(false);
   const { user, error: sessionError } = useAuthSession();
 
   useEffect(() => {
+    if (initialCourses) return;
     let active = true;
     fetch("/api/store/courses", { cache: "no-store" })
       .then((response) => readJson<{ courses: StoreCourse[] }>(response))
@@ -288,7 +297,7 @@ export function CourseStore() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [initialCourses]);
 
   return (
     <>
@@ -352,35 +361,30 @@ export function CourseStore() {
   );
 }
 
-export function CourseDetailClient({ courseId }: { courseId: string }) {
-  const [course, setCourse] = useState<StoreCourse & {
-    requirements: string[];
-    modules: { id: string; title: string }[];
-    lectures: {
-      id: string;
-      moduleId: string;
-      title: string;
-      description: string;
-      durationSeconds?: number;
-      thumbnailUrl?: string;
-      resources: { id: string; title: string }[];
-    }[];
-  } | null>(null);
+export function CourseDetailClient({
+  courseId,
+  initialCourse,
+}: {
+  courseId: string;
+  initialCourse?: CourseDetail;
+}) {
+  const [fetchedCourse, setFetchedCourse] = useState<CourseDetail | null>(null);
   const [expandedModuleIds, setExpandedModuleIds] = useState<Set<string>>(
-    () => new Set(),
+    () => new Set(initialCourse?.modules.slice(0, 1).map((module) => module.id)),
   );
   const [error, setError] = useState("");
   const [authOpen, setAuthOpen] = useState(false);
   const { user, error: sessionError } = useAuthSession();
 
   useEffect(() => {
+    if (initialCourse) return;
     let active = true;
     fetch(`/api/store/courses/${encodeURIComponent(courseId)}`, { cache: "no-store" })
       .then((response) => readJson<{ course: CourseDetailData["course"] }>(response))
       .then((result) => {
         if (!result.course) throw new Error("Course details are unavailable.");
         if (active) {
-          setCourse(result.course);
+          setFetchedCourse(result.course);
           setExpandedModuleIds(
             new Set(result.course.modules.slice(0, 1).map((module) => module.id)),
           );
@@ -392,7 +396,9 @@ export function CourseDetailClient({ courseId }: { courseId: string }) {
     return () => {
       active = false;
     };
-  }, [courseId]);
+  }, [courseId, initialCourse]);
+
+  const course = initialCourse ?? fetchedCourse;
 
   if (error) {
     return <section className="store-detail"><div className="container"><p className="admin-inline-error">{error}</p><Link className="store-back-link" href="/courses">Back to courses</Link></div></section>;
@@ -491,6 +497,7 @@ export function CourseDetailClient({ courseId }: { courseId: string }) {
                   <li><CircleCheck size={16} /><span>{course.modules.length} organized {course.modules.length === 1 ? "module" : "modules"}</span></li>
                   <li><FileDown size={16} /><span>{resourceCount} downloadable resources</span></li>
                   <li><LockKeyhole size={16} /><span>2-year access</span></li>
+                  {course.certificateEnabled && <li><Award size={16} /><span>Certificate after completing every lesson</span></li>}
                 </ul>
               </div>
             </aside>
@@ -603,6 +610,21 @@ export function CourseDetailClient({ courseId }: { courseId: string }) {
                 <h2>Course description</h2>
                 <p>{course.description}</p>
               </section>
+              <section className="store-detail-final-cta">
+                <div>
+                  <span className="store-section-kicker">YOUR NEXT STEP</span>
+                  <h2>Ready to start learning?</h2>
+                  <p>Get two years of access to every lesson and downloadable course resource.</p>
+                </div>
+                <div className="store-detail-final-action">
+                  <CoursePrice course={course} />
+                  <CoursePurchaseButton
+                    course={course}
+                    onNeedLogin={() => setAuthOpen(true)}
+                    user={user}
+                  />
+                </div>
+              </section>
             </div>
           </div>
         </div>
@@ -616,19 +638,23 @@ export function CourseDetailClient({ courseId }: { courseId: string }) {
   );
 }
 
+export type CourseDetail = StoreCourse & {
+  id: string;
+  slug?: string;
+  lectureCount: number;
+  requirements: string[];
+  modules: { id: string; title: string }[];
+  lectures: {
+    id: string;
+    moduleId: string;
+    title: string;
+    description: string;
+    durationSeconds?: number;
+    thumbnailUrl?: string;
+    resources: { id: string; title: string }[];
+  }[];
+};
+
 type CourseDetailData = {
-  course: (StoreCourse & {
-    lectureCount: number;
-    requirements: string[];
-    modules: { id: string; title: string }[];
-    lectures: {
-      id: string;
-      moduleId: string;
-      title: string;
-      description: string;
-      durationSeconds?: number;
-      thumbnailUrl?: string;
-      resources: { id: string; title: string }[];
-    }[];
-  }) | null;
+  course: CourseDetail | null;
 };

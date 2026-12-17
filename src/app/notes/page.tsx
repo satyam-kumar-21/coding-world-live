@@ -5,8 +5,16 @@ import { createPageMetadata } from "@/lib/metadata";
 export const metadata = createPageMetadata({
   title: "Programming Notes and Study Resources | Coding World",
   description:
-    "Explore programming notes and learning resources for JavaScript, React, Node.js, Python, and generative AI.",
+    "Explore upcoming programming notes and study resources for JavaScript, React, Node.js, Python, and generative AI from Coding World.",
   path: "/notes",
+  keywords: [
+    "programming notes",
+    "JavaScript study notes",
+    "React learning resources",
+    "Node.js notes",
+    "Python programming resources",
+    "generative AI learning resources",
+  ],
 });
 
 export default function NotesPage() {

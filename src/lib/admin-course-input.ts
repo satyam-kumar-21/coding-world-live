@@ -73,6 +73,10 @@ export function readCourseDetails(body: unknown): CourseDetails {
   if (!["INR", "USD", "EUR", "GBP"].includes(currency)) {
     throw new AdminError("Choose INR, USD, EUR, or GBP as the course currency.", 400);
   }
+  const certificateEnabled = values.certificateEnabled ?? false;
+  if (typeof certificateEnabled !== "boolean") {
+    throw new AdminError("Choose whether this course awards a certificate.", 400);
+  }
 
   const imageUrlValue = values.imageUrl;
   let imageUrl: string | undefined;
@@ -102,6 +106,7 @@ export function readCourseDetails(body: unknown): CourseDetails {
     ...(discountReason ? { discountReason } : {}),
     currency,
     imageUrl,
+    certificateEnabled,
     requirements: textList("requirements"),
     learningOutcomes: textList("learningOutcomes"),
   };

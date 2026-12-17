@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, BookOpen, Plus } from "lucide-react";
+import { ArrowLeft, BookOpen, Eye, Plus } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
@@ -43,6 +43,7 @@ type Course = {
   discountReason?: string;
   currency?: string;
   imageUrl?: string;
+  certificateEnabled: boolean;
   requirements: string[];
   learningOutcomes: string[];
   status: "active" | "inactive";
@@ -62,6 +63,7 @@ type CourseFormFields = {
   discountReason: string;
   currency: string;
   imageUrl: string;
+  certificateEnabled: boolean;
   requirements: string;
   learningOutcomes: string;
 };
@@ -94,6 +96,7 @@ function courseToFormFields(course: Course): CourseFormFields {
     discountReason: course.discountReason ?? "",
     currency,
     imageUrl: course.imageUrl ?? "",
+    certificateEnabled: course.certificateEnabled ?? false,
     requirements: course.requirements.join("\n"),
     learningOutcomes: course.learningOutcomes.join("\n"),
   };
@@ -531,6 +534,19 @@ function CourseDetailsEditor({
             }
           />
         </label>
+        <label className="admin-checkbox-field">
+          <input
+            checked={fields.certificateEnabled}
+            onChange={(event) =>
+              updateField("certificateEnabled", event.target.checked)
+            }
+            type="checkbox"
+          />
+          <span>
+            Award a certificate after the learner completes every lesson
+            <small>Students can print it from My learning after reaching 100% progress.</small>
+          </span>
+        </label>
         <label>
           Requirements <span className="admin-hint">One per line</span>
           <textarea
@@ -572,6 +588,7 @@ export function CourseManager() {
     discountReason: "",
     currency: "INR",
     imageUrl: "",
+    certificateEnabled: false,
     requirements: "",
     learningOutcomes: "",
   });
@@ -680,6 +697,7 @@ export function CourseManager() {
         discountReason: "",
         currency: "INR",
         imageUrl: "",
+        certificateEnabled: false,
         requirements: "",
         learningOutcomes: "",
       });
@@ -1381,6 +1399,22 @@ export function CourseManager() {
                   }
                 />
               </label>
+              <label className="admin-checkbox-field">
+                <input
+                  checked={courseFields.certificateEnabled}
+                  onChange={(event) =>
+                    setCourseFields({
+                      ...courseFields,
+                      certificateEnabled: event.target.checked,
+                    })
+                  }
+                  type="checkbox"
+                />
+                <span>
+                  Award a certificate after the learner completes every lesson
+                  <small>Students can print it from My learning after reaching 100% progress.</small>
+                </span>
+              </label>
               <label>
                 Requirements <span className="admin-hint">One per line</span>
                 <textarea
@@ -1462,6 +1496,16 @@ export function CourseManager() {
                               Course details
                             </button>
                             <button
+                              className="admin-secondary-button"
+                              onClick={() =>
+                                router.push(`/admin/preview/${encodeURIComponent(course._id)}`)
+                              }
+                              type="button"
+                            >
+                              <Eye size={15} />
+                              Student view
+                            </button>
+                            <button
                               className="admin-status-button"
                               disabled={pending}
                               onClick={() =>
@@ -1496,6 +1540,18 @@ export function CourseManager() {
                     <p>{selectedCourse.category} · {selectedCourse.lectures.length} lectures · {selectedCourse.modules.length} modules</p>
                   </div>
                   <div className="admin-course-detail-actions">
+                    <button
+                      className="admin-secondary-button"
+                      onClick={() =>
+                        router.push(
+                          `/admin/preview/${encodeURIComponent(selectedCourse._id)}`,
+                        )
+                      }
+                      type="button"
+                    >
+                      <Eye size={15} />
+                      Preview as student
+                    </button>
                     <span className={`admin-course-status-badge is-${selectedCourse.status}`}>
                       {selectedCourse.status}
                     </span>

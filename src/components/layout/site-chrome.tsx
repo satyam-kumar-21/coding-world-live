@@ -8,10 +8,14 @@ import { SiteHeader } from "@/components/layout/site-header";
 export function SiteChrome({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const isAdminRoute = pathname.startsWith("/admin");
+  const isLearningRoute = pathname.startsWith("/learn/");
 
-  if (isAdminRoute) {
+  if (isAdminRoute || isLearningRoute) {
     return (
-      <main id="main-content" className="admin-main-content">
+      <main
+        id="main-content"
+        className={isLearningRoute ? "course-player-route" : "admin-main-content"}
+      >
         {children}
       </main>
     );

@@ -15,6 +15,10 @@ import {
   type Db,
   type Document,
 } from "mongodb";
+import {
+  calculateCourseProgress,
+  isLessonComplete,
+} from "@/lib/course-progress";
 
 export const adminSessionCookie = "coding_world_admin";
 export const adminSessionLifetimeSeconds = 8 * 60 * 60;
@@ -77,6 +81,7 @@ type CourseDocument = Document & {
   discountReason?: string;
   currency?: string;
   imageUrl?: string;
+  certificateEnabled?: boolean;
   requirements: string[];
   learningOutcomes: string[];
   status: CourseStatus;
@@ -125,11 +130,24 @@ type EnrollmentDocument = Document & {
   expiresAt?: Date;
 };
 
+type LearnerProgressDocument = Document & {
+  _id: ObjectId;
+  userId: ObjectId;
+  courseId: ObjectId;
+  completedLectureIds?: string[];
+  watchedSecondsByLectureId?: Record<string, number>;
+  certificateId?: string;
+  completedAt?: Date;
+  createdAt: Date;
+  updatedAt: Date;
+};
+
 type AdminCollections = {
   courses: Collection<CourseDocument>;
   users: Collection<AdminUserDocument>;
   orders: Collection<OrderDocument>;
   enrollments: Collection<EnrollmentDocument>;
+  learnerProgress: Collection<LearnerProgressDocument>;
 };
 
 export type CourseDetails = {
@@ -145,6 +163,7 @@ export type CourseDetails = {
   discountReason?: string;
   currency?: string;
   imageUrl?: string;
+  certificateEnabled: boolean;
   requirements: string[];
   learningOutcomes: string[];
 };
@@ -293,6 +312,9 @@ export async function getAdminDatabase(): Promise<Db> {
       database
         .collection<EnrollmentDocument>("cw_enrollments")
         .createIndex({ orderId: 1 }, { unique: true }),
+      database
+        .collection<LearnerProgressDocument>("cw_learner_progress")
+        .createIndex({ userId: 1, courseId: 1 }, { unique: true }),
     ])
       .then(() => undefined)
       .catch((error: unknown) => {
@@ -311,6 +333,7 @@ async function getCollections(): Promise<AdminCollections> {
     users: database.collection<AdminUserDocument>("cw_users"),
     orders: database.collection<OrderDocument>("cw_orders"),
     enrollments: database.collection<EnrollmentDocument>("cw_enrollments"),
+    learnerProgress: database.collection<LearnerProgressDocument>("cw_learner_progress"),
   };
 }
 
@@ -335,6 +358,7 @@ function serializeCourse(course: CourseDocument) {
     ...course,
     _id: course._id.toHexString(),
     slug: course.slug ?? slugify(course.title),
+    certificateEnabled: course.certificateEnabled ?? false,
     modules,
     lectures,
   };
@@ -598,10 +622,10 @@ export async function markOrderPaid(
 }
 
 export async function listLearnerCourses(userEmail: string) {
-  const { users, enrollments, courses } = await getCollections();
+  const { users, enrollments, courses, learnerProgress } = await getCollections();
   const user = await users.findOne(
     { email: userEmail.toLowerCase(), accountStatus: { $ne: "suspended" } },
-    { projection: { _id: 1 } },
+    { projection: { _id: 1, name: 1 } },
   );
   if (!user) throw new AdminError("Sign in with an active learner account.", 401);
   const enrolled = await enrollments.find({ userId: user._id }).toArray();
@@ -613,7 +637,13 @@ export async function listLearnerCourses(userEmail: string) {
   );
   const ids = activeEnrollments.map((item) => item.courseId);
   if (ids.length === 0) return [];
-  const records = await courses.find({ _id: { $in: ids } }).toArray();
+  const [records, progressRecords] = await Promise.all([
+    courses.find({ _id: { $in: ids } }).toArray(),
+    learnerProgress.find({ userId: user._id, courseId: { $in: ids } }).toArray(),
+  ]);
+  const progressByCourseId = new Map(
+    progressRecords.map((item) => [item.courseId.toHexString(), item]),
+  );
   const enrollmentByCourseId = new Map(
     activeEnrollments.map((item) => [
       item.courseId.toHexString(),
@@ -622,16 +652,207 @@ export async function listLearnerCourses(userEmail: string) {
   );
   return records.map((course) => {
     const serialized = serializeCourse(course);
+    const activeLectures = serialized.lectures.filter(
+      (lecture) => lecture.status === "active",
+    );
+    const storedProgress = progressByCourseId.get(course._id.toHexString());
+    const progress = calculateCourseProgress(
+      activeLectures,
+      storedProgress?.watchedSecondsByLectureId,
+      storedProgress?.completedLectureIds,
+    );
+    const certificateAvailable =
+      serialized.certificateEnabled &&
+      activeLectures.length > 0 &&
+      progress.completedLectureIds.length === activeLectures.length &&
+      Boolean(storedProgress?.certificateId);
     return {
       ...serialized,
+      learnerName: user.name,
       accessExpiresAt: enrollmentByCourseId
         .get(course._id.toHexString())
         ?.toISOString(),
-      lectures: serialized.lectures.filter(
-        (lecture) => lecture.status === "active",
-      ),
+      lectures: activeLectures,
+      ...progress,
+      certificateAvailable,
+      ...(certificateAvailable && storedProgress?.certificateId
+        ? {
+            certificateId: storedProgress.certificateId,
+            certificateIssuedAt: storedProgress.completedAt?.toISOString(),
+          }
+        : {}),
     };
   });
+}
+
+export async function getAdminCoursePreview(courseIdInput: string) {
+  const { courses } = await getCollections();
+  const course = await courses.findOne({ _id: courseObjectId(courseIdInput) });
+  if (!course) throw new AdminError("Course was not found.", 404);
+  const serialized = serializeCourse(course);
+  return {
+    ...serialized,
+    lectures: serialized.lectures.filter(
+      (lecture) => lecture.status === "active",
+    ),
+  };
+}
+
+export async function markLearnerLectureCompleted(
+  userEmail: string,
+  courseIdInput: string,
+  lectureId: string,
+  watchProgress?: { watchedSeconds: number; videoDurationSeconds: number },
+) {
+  const { users, enrollments, courses, learnerProgress } = await getCollections();
+  const normalizedCourseId = courseIdInput.trim().toLowerCase();
+  const [user, course] = await Promise.all([
+    users.findOne(
+      { email: userEmail.toLowerCase(), accountStatus: { $ne: "suspended" } },
+      { projection: { _id: 1 } },
+    ),
+    /^[\da-f]{24}$/i.test(normalizedCourseId)
+      ? courses.findOne({ _id: new ObjectId(normalizedCourseId) })
+      : courses
+          .find({})
+          .toArray()
+          .then(
+            (records) =>
+              records.find(
+                (record) =>
+                  (record.slug ?? slugify(record.title)) === normalizedCourseId,
+              ) ?? null,
+          ),
+  ]);
+  if (!user) throw new AdminError("Sign in with an active learner account.", 401);
+  if (!course) throw new AdminError("Course was not found.", 404);
+  const courseId = course._id;
+
+  const enrollment = await enrollments.findOne({ userId: user._id, courseId });
+  const hasAccess =
+    enrollment &&
+    (enrollment.expiresAt
+      ? enrollment.expiresAt.getTime() > Date.now()
+      : enrollment.createdAt.getTime() + 2 * 365 * 24 * 60 * 60 * 1000 >
+        Date.now());
+  if (!hasAccess) {
+    throw new AdminError("You do not have access to this course.", 403);
+  }
+
+  let activeLectures = course.lectures.filter(
+    (lecture) => lecture.status === "active",
+  );
+  const lecture = activeLectures.find((item) => item.id === lectureId);
+  if (!lecture) {
+    throw new AdminError("This lesson is not available in the course.", 404);
+  }
+
+  const now = new Date();
+  let durationSeconds = lecture.durationSeconds;
+  if (
+    !durationSeconds &&
+    watchProgress &&
+    Number.isSafeInteger(watchProgress.videoDurationSeconds) &&
+    watchProgress.videoDurationSeconds > 0 &&
+    watchProgress.videoDurationSeconds <= 86400
+  ) {
+    durationSeconds = watchProgress.videoDurationSeconds;
+    await courses.updateOne(
+      {
+        _id: courseId,
+        lectures: {
+          $elemMatch: {
+            id: lectureId,
+            durationSeconds: { $in: [null, 0] },
+          },
+        },
+      },
+      {
+        $set: {
+          "lectures.$.durationSeconds": durationSeconds,
+          updatedAt: now,
+        },
+      },
+    );
+    activeLectures = activeLectures.map((item) =>
+      item.id === lectureId ? { ...item, durationSeconds } : item,
+    );
+  }
+  const previousProgress = await learnerProgress.findOne({
+    userId: user._id,
+    courseId,
+  });
+  const current = calculateCourseProgress(
+    activeLectures,
+    previousProgress?.watchedSecondsByLectureId,
+    previousProgress?.completedLectureIds,
+  );
+  const lectureDuration = current.durationSecondsByLectureId[lectureId];
+  const savedSeconds =
+    previousProgress?.watchedSecondsByLectureId?.[lectureId] ?? 0;
+  const requestedSeconds = watchProgress
+    ? Math.max(0, Math.floor(watchProgress.watchedSeconds))
+    : lectureDuration;
+  const cappedSeconds = Math.min(lectureDuration, requestedSeconds);
+  const nextSeconds = Math.max(savedSeconds, cappedSeconds);
+  const isLectureComplete = isLessonComplete(nextSeconds, lectureDuration);
+  const creditedSeconds = isLectureComplete ? lectureDuration : nextSeconds;
+  await learnerProgress.updateOne(
+    { userId: user._id, courseId },
+    {
+      $setOnInsert: {
+        _id: new ObjectId(),
+        userId: user._id,
+        courseId,
+        createdAt: now,
+      },
+      $max: {
+        [`watchedSecondsByLectureId.${lectureId}`]: creditedSeconds,
+      },
+      ...(isLectureComplete
+        ? { $addToSet: { completedLectureIds: lectureId } }
+        : {}),
+      $set: { updatedAt: now },
+    },
+    { upsert: true },
+  );
+  let storedProgress = await learnerProgress.findOne({
+    userId: user._id,
+    courseId,
+  });
+  if (!storedProgress) {
+    throw new AdminError("Could not save lesson progress.", 503);
+  }
+
+  const progress = calculateCourseProgress(
+    activeLectures,
+    storedProgress.watchedSecondsByLectureId,
+    storedProgress.completedLectureIds,
+  );
+  const isComplete =
+    activeLectures.length > 0 &&
+    progress.completedLectureIds.length === activeLectures.length;
+  if (isComplete && course.certificateEnabled && !storedProgress.certificateId) {
+    await learnerProgress.updateOne(
+      { _id: storedProgress._id, certificateId: { $exists: false } },
+      { $set: { certificateId: randomUUID(), completedAt: now } },
+    );
+    storedProgress = await learnerProgress.findOne({
+      userId: user._id,
+      courseId,
+    });
+  }
+
+  return {
+    ...progress,
+    certificateAvailable: isComplete && course.certificateEnabled === true,
+    ...(isComplete && course.certificateEnabled && storedProgress?.certificateId
+      ? {
+          certificateId: storedProgress.certificateId,
+          certificateIssuedAt: storedProgress.completedAt?.toISOString(),
+        }
+      : {}),
+  };
 }
 
 export async function getAdminOverview() {

@@ -5,6 +5,7 @@ export const metadata = createPageMetadata({
   title: "My learning | Coding World",
   description: "Access your Coding World course library.",
   path: "/my-learning",
+  noIndex: true,
 });
 
 export default function MyLearningPage() {

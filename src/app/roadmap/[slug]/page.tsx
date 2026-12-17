@@ -35,6 +35,12 @@ export async function generateMetadata({
     title: roadmap.metaTitle,
     description: roadmap.metaDescription,
     path: `/roadmap/${roadmap.slug}`,
+    keywords: [
+      roadmap.title,
+      `${roadmap.title} roadmap`,
+      `${roadmap.title} learning path`,
+      ...roadmap.stages.flatMap((stage) => stage.topics.slice(0, 2)),
+    ],
   });
 }
 

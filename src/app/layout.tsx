@@ -12,6 +12,36 @@ export const metadata: Metadata = {
   description:
     "Explore developer roadmaps, programming resources, web development, and AI learning with Coding World.",
   applicationName: siteConfig.name,
+  authors: [{ name: siteConfig.name, url: siteConfig.url }],
+  creator: siteConfig.name,
+  publisher: siteConfig.name,
+  keywords: [
+    "learn web development",
+    "programming education",
+    "developer roadmaps",
+    "full-stack development",
+    "backend development",
+    "JavaScript learning",
+    "app development",
+    "generative AI",
+    "Coding World",
+  ],
+  openGraph: {
+    type: "website",
+    siteName: siteConfig.name,
+    title: "Learn Web Development, Programming & AI | Coding World",
+    description:
+      "Build practical technology skills with developer roadmaps, programming courses, and learning resources from Coding World.",
+    url: siteConfig.url,
+    images: [{ url: "/opengraph-image", width: 1200, height: 630, alt: "Coding World — learn web development, programming, and AI" }],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Learn Web Development, Programming & AI | Coding World",
+    description:
+      "Build practical technology skills with developer roadmaps, programming courses, and learning resources from Coding World.",
+    images: ["/opengraph-image"],
+  },
   icons: { icon: "/images/favicon.png" },
   robots: { index: true, follow: true },
 };

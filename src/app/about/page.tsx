@@ -8,8 +8,15 @@ import { siteConfig } from "@/lib/site";
 export const metadata = createPageMetadata({
   title: "About Coding World | Our Mission and Founder Satyam",
   description:
-    "Discover Coding World's mission, learning philosophy, founder story, and vision for practical technology education.",
+    "Meet Coding World founder Satyam and learn about the platform's approach to practical programming, web development, and technology education.",
   path: "/about",
+  keywords: [
+    "about Coding World",
+    "Coding World founder",
+    "programming education",
+    "practical technology learning",
+    "web development learning platform",
+  ],
 });
 
 export default function AboutPage() {

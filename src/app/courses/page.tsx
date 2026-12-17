@@ -1,15 +1,57 @@
 import { PageEnter } from "@/components/animations/page-enter";
-import { CourseStore } from "@/components/courses/course-store";
+import {
+  CourseStore,
+  type StoreCourse,
+} from "@/components/courses/course-store";
+import { AdminError, getPublishedCourses } from "@/lib/admin";
 import { createPageMetadata } from "@/lib/metadata";
 
 export const metadata = createPageMetadata({
-  title: "Programming Courses | Coding World",
+  title: "Online Coding Courses | Web Development & Programming | Coding World",
   description:
-    "Browse practical programming and technology courses from Coding World. Learn with clear lessons, useful resources, and two-year course access.",
+    "Learn programming online with practical web development courses, clear lessons, downloadable resources, and two-year course access from Coding World.",
   path: "/courses",
+  keywords: [
+    "online coding courses",
+    "programming courses online",
+    "web development courses",
+    "full-stack development course",
+    "JavaScript course",
+    "Node.js course",
+    "backend development course",
+    "Coding World Academy",
+  ],
 });
 
-export default function CoursesPage() {
+export const runtime = "nodejs";
+
+export default async function CoursesPage() {
+  let initialCourses: StoreCourse[] | undefined;
+  try {
+    const courses = await getPublishedCourses();
+    initialCourses = courses.map((course) => ({
+      id: course._id,
+      slug: course.slug,
+      title: course.title,
+      subtitle: course.subtitle,
+      description: course.description,
+      category: course.category,
+      level: course.level,
+      language: course.language,
+      price: course.price,
+      priceAmountMinor: course.priceAmountMinor,
+      listPriceAmountMinor: course.listPriceAmountMinor,
+      discountReason: course.discountReason,
+      currency: course.currency,
+      certificateEnabled: course.certificateEnabled,
+      imageUrl: course.imageUrl,
+      learningOutcomes: course.learningOutcomes,
+      lectureCount: course.lectures.length,
+    }));
+  } catch (error) {
+    if (!(error instanceof AdminError)) throw error;
+  }
+
   return (
     <PageEnter>
       <section className="route-hero course-hero">
@@ -26,7 +68,7 @@ export default function CoursesPage() {
           </div>
         </div>
       </section>
-      <CourseStore />
+      <CourseStore initialCourses={initialCourses} />
     </PageEnter>
   );
 }

@@ -14,8 +14,18 @@ import { siteConfig } from "@/lib/site";
 export const metadata = createPageMetadata({
   title: "Coding World | Learn Web Development, Programming & AI",
   description:
-    "Explore developer roadmaps, programming resources, web development, and AI learning with Coding World.",
+    "Build practical technology skills with web development, programming, app development, and generative AI learning paths from Coding World.",
   path: "/",
+  keywords: [
+    "learn web development",
+    "programming for beginners",
+    "software development learning",
+    "developer roadmaps",
+    "full-stack web development",
+    "app development",
+    "generative AI learning",
+    "Coding World",
+  ],
 });
 
 const principles = [

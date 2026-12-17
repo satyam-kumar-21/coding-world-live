@@ -8,8 +8,14 @@ import { siteConfig } from "@/lib/site";
 export const metadata = createPageMetadata({
   title: "Contact Coding World | Learning and Collaboration",
   description:
-    "Contact Coding World for learning inquiries, future bootcamps, educational resources, and collaboration opportunities.",
+    "Contact Coding World with questions about programming courses, learning resources, educational collaborations, or the Coding World platform.",
   path: "/contact",
+  keywords: [
+    "contact Coding World",
+    "programming course questions",
+    "technology education collaboration",
+    "Coding World support",
+  ],
 });
 
 const reasons = [

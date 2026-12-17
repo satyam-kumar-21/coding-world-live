@@ -10,6 +10,15 @@ export const metadata = createPageMetadata({
   description:
     "Explore structured learning roadmaps for full stack development, backend engineering, app development, and generative AI.",
   path: "/roadmap",
+  keywords: [
+    "developer roadmaps",
+    "web developer roadmap",
+    "full-stack developer roadmap",
+    "backend development roadmap",
+    "app development roadmap",
+    "generative AI roadmap",
+    "programming learning path",
+  ],
 });
 
 export default function RoadmapPage() {
