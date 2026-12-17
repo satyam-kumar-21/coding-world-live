@@ -142,12 +142,36 @@ type LearnerProgressDocument = Document & {
   updatedAt: Date;
 };
 
+type CourseReviewDocument = Document & {
+  _id: ObjectId;
+  courseId: ObjectId;
+  userId?: ObjectId;
+  reviewerName: string;
+  rating: number;
+  testimonial?: string;
+  source: "learner" | "admin";
+  status: "pending" | "approved";
+  createdAt: Date;
+  updatedAt: Date;
+};
+
 type AdminCollections = {
   courses: Collection<CourseDocument>;
   users: Collection<AdminUserDocument>;
   orders: Collection<OrderDocument>;
   enrollments: Collection<EnrollmentDocument>;
   learnerProgress: Collection<LearnerProgressDocument>;
+  courseReviews: Collection<CourseReviewDocument>;
+};
+
+export type CourseReviewInfo = {
+  id: string;
+  reviewerName: string;
+  rating: number;
+  testimonial: string;
+  source: "learner" | "admin";
+  status: "pending" | "approved";
+  createdAt: string;
 };
 
 export type CourseDetails = {
@@ -315,6 +339,18 @@ export async function getAdminDatabase(): Promise<Db> {
       database
         .collection<LearnerProgressDocument>("cw_learner_progress")
         .createIndex({ userId: 1, courseId: 1 }, { unique: true }),
+      database
+        .collection<CourseReviewDocument>("cw_course_reviews")
+        .createIndex({ courseId: 1, status: 1, createdAt: -1 }),
+      database
+        .collection<CourseReviewDocument>("cw_course_reviews")
+        .createIndex(
+          { courseId: 1, userId: 1 },
+          {
+            unique: true,
+            partialFilterExpression: { source: "learner" },
+          },
+        ),
     ])
       .then(() => undefined)
       .catch((error: unknown) => {
@@ -334,6 +370,7 @@ async function getCollections(): Promise<AdminCollections> {
     orders: database.collection<OrderDocument>("cw_orders"),
     enrollments: database.collection<EnrollmentDocument>("cw_enrollments"),
     learnerProgress: database.collection<LearnerProgressDocument>("cw_learner_progress"),
+    courseReviews: database.collection<CourseReviewDocument>("cw_course_reviews"),
   };
 }
 
@@ -1007,6 +1044,264 @@ export async function getPublishedCourse(id: string) {
       (lecture) => lecture.status === "active",
     ),
   };
+}
+
+function serializeCourseReview(
+  review: CourseReviewDocument,
+): CourseReviewInfo {
+  return {
+    id: review._id.toHexString(),
+    reviewerName: review.reviewerName,
+    rating: review.rating,
+    testimonial: review.testimonial ?? "",
+    source: review.source,
+    status: review.status,
+    createdAt: review.createdAt.toISOString(),
+  };
+}
+
+async function findPublishedCourseForReview(courseIdInput: string) {
+  const { courses } = await getCollections();
+  const normalized = courseIdInput.trim().toLowerCase();
+  let course = /^[\da-f]{24}$/i.test(normalized)
+    ? await courses.findOne({
+        _id: new ObjectId(normalized),
+        status: "active",
+      })
+    : null;
+  if (!course) {
+    const records = await courses.find({ status: "active" }).toArray();
+    course =
+      records.find(
+        (item) => (item.slug ?? slugify(item.title)) === normalized,
+      ) ?? null;
+  }
+  if (!course) throw new AdminError("Course was not found.", 404);
+  return { course, collections: await getCollections() };
+}
+
+async function hasPaidEnrollment(
+  userId: ObjectId,
+  courseId: ObjectId,
+  enrollment: EnrollmentDocument | null,
+  orders: Collection<OrderDocument>,
+) {
+  if (!enrollment) return false;
+  return Boolean(
+    await orders.findOne(
+      {
+        _id: enrollment.orderId,
+        userId,
+        courseId,
+        status: "paid",
+      },
+      { projection: { _id: 1 } },
+    ),
+  );
+}
+
+export async function getPublishedCourseReviews(
+  courseIdInput: string,
+  userEmail?: string,
+) {
+  const { course, collections } =
+    await findPublishedCourseForReview(courseIdInput);
+  const courseId = course._id;
+  const [records, aggregate] = await Promise.all([
+    collections.courseReviews
+      .find({ courseId, status: "approved" })
+      .sort({ createdAt: -1 })
+      .limit(100)
+      .toArray(),
+    collections.courseReviews
+      .aggregate<{ averageRating: number; reviewCount: number }>([
+        { $match: { courseId, status: "approved" } },
+        {
+          $group: {
+            _id: null,
+            averageRating: { $avg: "$rating" },
+            reviewCount: { $sum: 1 },
+          },
+        },
+      ])
+      .toArray(),
+  ]);
+  let canReview = false;
+  let viewerReview: CourseReviewInfo | null = null;
+  if (userEmail) {
+    const user = await collections.users.findOne(
+      { email: userEmail.toLowerCase(), accountStatus: { $ne: "suspended" } },
+      { projection: { _id: 1 } },
+    );
+    if (user) {
+      const [enrollment, existingReview] = await Promise.all([
+        collections.enrollments.findOne({ userId: user._id, courseId }),
+        collections.courseReviews.findOne({
+          courseId,
+          userId: user._id,
+          source: "learner",
+        }),
+      ]);
+      canReview = await hasPaidEnrollment(
+        user._id,
+        courseId,
+        enrollment,
+        collections.orders,
+      );
+      if (existingReview) {
+        viewerReview = serializeCourseReview(existingReview);
+        canReview = false;
+      }
+    }
+  }
+  const summary = aggregate[0];
+  return {
+    reviews: records.map(serializeCourseReview),
+    averageRating: summary ? Math.round(summary.averageRating * 10) / 10 : 0,
+    reviewCount: summary?.reviewCount ?? 0,
+    canReview,
+    viewerReview,
+  };
+}
+
+export async function submitLearnerCourseReview(
+  userEmail: string,
+  courseIdInput: string,
+  rating: number,
+  testimonial: string,
+) {
+  const { course, collections } =
+    await findPublishedCourseForReview(courseIdInput);
+  const user = await collections.users.findOne(
+    { email: userEmail.toLowerCase(), accountStatus: { $ne: "suspended" } },
+    { projection: { _id: 1, name: 1 } },
+  );
+  if (!user) throw new AdminError("Sign in with an active learner account.", 401);
+  const enrollment = await collections.enrollments.findOne({
+    userId: user._id,
+    courseId: course._id,
+  });
+  if (
+    !(await hasPaidEnrollment(
+      user._id,
+      course._id,
+      enrollment,
+      collections.orders,
+    ))
+  ) {
+    throw new AdminError("Only students who purchased this course can review it.", 403);
+  }
+  const existingReview = await collections.courseReviews.findOne({
+    courseId: course._id,
+    userId: user._id,
+    source: "learner",
+  });
+  if (existingReview) {
+    throw new AdminError("You have already submitted a review for this course.", 409);
+  }
+  const now = new Date();
+  const review: CourseReviewDocument = {
+    _id: new ObjectId(),
+    courseId: course._id,
+    userId: user._id,
+    reviewerName: user.name,
+    rating,
+    ...(testimonial ? { testimonial } : {}),
+    source: "learner",
+    status: "pending",
+    createdAt: now,
+    updatedAt: now,
+  };
+  try {
+    await collections.courseReviews.insertOne(review);
+  } catch (error) {
+    if (error instanceof MongoServerError && error.code === 11000) {
+      throw new AdminError("You have already submitted a review for this course.", 409);
+    }
+    throw error;
+  }
+  return serializeCourseReview(review);
+}
+
+export async function listAdminCourseReviews(courseIdInput: string) {
+  const { courseReviews, courses } = await getCollections();
+  const courseId = courseObjectId(courseIdInput);
+  if (!(await courses.findOne({ _id: courseId }, { projection: { _id: 1 } }))) {
+    throw new AdminError("Course was not found.", 404);
+  }
+  const reviews = await courseReviews
+    .find({ courseId })
+    .sort({ createdAt: -1 })
+    .limit(500)
+    .toArray();
+  return reviews.map(serializeCourseReview);
+}
+
+export async function addAdminCourseReview(
+  courseIdInput: string,
+  reviewerName: string,
+  rating: number,
+  testimonial: string,
+) {
+  const { courseReviews, courses } = await getCollections();
+  const courseId = courseObjectId(courseIdInput);
+  if (!(await courses.findOne({ _id: courseId }, { projection: { _id: 1 } }))) {
+    throw new AdminError("Course was not found.", 404);
+  }
+  const now = new Date();
+  const review: CourseReviewDocument = {
+    _id: new ObjectId(),
+    courseId,
+    reviewerName,
+    rating,
+    ...(testimonial ? { testimonial } : {}),
+    source: "admin",
+    status: "approved",
+    createdAt: now,
+    updatedAt: now,
+  };
+  await courseReviews.insertOne(review);
+  return serializeCourseReview(review);
+}
+
+export async function approveCourseReview(
+  courseIdInput: string,
+  reviewIdInput: string,
+) {
+  const { courseReviews } = await getCollections();
+  const courseId = courseObjectId(courseIdInput);
+  if (!/^[\da-f]{24}$/i.test(reviewIdInput)) {
+    throw new AdminError("Review was not found.", 404);
+  }
+  const result = await courseReviews.updateOne(
+    {
+      _id: new ObjectId(reviewIdInput),
+      courseId,
+      source: "learner",
+    },
+    { $set: { status: "approved", updatedAt: new Date() } },
+  );
+  if (result.matchedCount !== 1) {
+    throw new AdminError("Pending student review was not found.", 404);
+  }
+}
+
+export async function deleteCourseReview(
+  courseIdInput: string,
+  reviewIdInput: string,
+) {
+  const { courseReviews } = await getCollections();
+  const courseId = courseObjectId(courseIdInput);
+  if (!/^[\da-f]{24}$/i.test(reviewIdInput)) {
+    throw new AdminError("Review was not found.", 404);
+  }
+  const result = await courseReviews.deleteOne({
+    _id: new ObjectId(reviewIdInput),
+    courseId,
+  });
+  if (result.deletedCount !== 1) {
+    throw new AdminError("Review was not found.", 404);
+  }
 }
 
 function courseObjectId(value: string) {

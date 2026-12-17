@@ -17,6 +17,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { AuthDialog } from "@/components/auth/auth-dialog";
+import { CourseReviewsSection } from "@/components/courses/course-reviews";
 import { useAuthSession, type AuthUser } from "@/lib/auth-client";
 
 export type StoreCourse = {
@@ -610,6 +611,11 @@ export function CourseDetailClient({
                 <h2>Course description</h2>
                 <p>{course.description}</p>
               </section>
+              <CourseReviewsSection
+                courseId={course.id}
+                onNeedLogin={() => setAuthOpen(true)}
+                user={user}
+              />
               <section className="store-detail-final-cta">
                 <div>
                   <span className="store-section-kicker">YOUR NEXT STEP</span>

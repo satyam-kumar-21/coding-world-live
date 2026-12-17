@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import * as tus from "tus-js-client";
+import { CourseReviewsManager } from "@/components/admin/course-reviews-manager";
 import {
   parseJsonResponse,
   readJsonResponse as readJson,
@@ -568,7 +569,9 @@ export function CourseManager() {
   const [courses, setCourses] = useState<Course[]>([]);
   const [selectedCourseId, setSelectedCourseId] = useState("");
   const [courseScreen, setCourseScreen] = useState<"catalog" | "create" | "details">("catalog");
-  const [courseTab, setCourseTab] = useState<"details" | "curriculum">("details");
+  const [courseTab, setCourseTab] = useState<
+    "details" | "curriculum" | "reviews"
+  >("details");
   const [loading, setLoading] = useState(true);
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState("");
@@ -1596,6 +1599,17 @@ export function CourseManager() {
                   >
                     Curriculum & lectures
                   </button>
+                  <button
+                    aria-selected={courseTab === "reviews"}
+                    aria-controls="admin-course-reviews-panel"
+                    className={courseTab === "reviews" ? "is-active" : ""}
+                    id="admin-course-tab-reviews"
+                    onClick={() => setCourseTab("reviews")}
+                    role="tab"
+                    type="button"
+                  >
+                    Ratings &amp; testimonials
+                  </button>
                 </div>
                 <div
                   aria-labelledby="admin-course-tab-details"
@@ -2063,6 +2077,17 @@ export function CourseManager() {
                     );
                   })}
                 </div>
+                </div>
+                <div
+                  aria-labelledby="admin-course-tab-reviews"
+                  className="admin-course-tab-panel"
+                  hidden={courseTab !== "reviews"}
+                  id="admin-course-reviews-panel"
+                  role="tabpanel"
+                >
+                  {courseTab === "reviews" && (
+                    <CourseReviewsManager courseId={selectedCourse._id} />
+                  )}
                 </div>
               </>
             )}
