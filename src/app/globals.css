@@ -1383,23 +1383,6 @@ textarea:focus-visible {
   background: #b5cafa;
 }
 
-.nav-cta {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45rem;
-  padding: 0.68rem 0.95rem;
-  border: 1px solid rgba(255,255,255,.17);
-  border-radius: 999px;
-  color: #edf2fb;
-  font-size: 0.78rem;
-  transition: background 160ms ease, border-color 160ms ease;
-}
-
-.nav-cta:hover {
-  border-color: rgba(255,255,255,.32);
-  background: rgba(255,255,255,.08);
-}
-
 .nav-actions {
   display: flex;
   flex: none;
@@ -3803,63 +3786,6 @@ textarea:focus-visible {
 .resource-empty p { margin: 0; color: #909aa8; font-size: .82rem; }
 .resource-empty button { margin-top: 1rem; border: 0; color: #c7d9f3; background: transparent; cursor: pointer; font-size: .8rem; text-decoration: underline; text-underline-offset: .25rem; }
 
-.course-hero {
-  background: radial-gradient(ellipse at 82% 45%, rgba(62,95,149,.17), transparent 33%), #08090c;
-}
-
-.course-hero-inner {
-  display: grid;
-  grid-template-columns: 1.25fr .75fr;
-  align-items: center;
-  gap: 2rem;
-}
-
-.course-hero h1 { max-width: 850px; }
-.course-hero .coming-pill { margin-top: 1.35rem; }
-.course-hero .body-copy { max-width: 620px; }
-
-.course-signal {
-  position: relative;
-  display: grid;
-  min-height: 360px;
-  place-items: center;
-}
-
-.signal-ring {
-  position: absolute;
-  width: min(80%, 310px);
-  aspect-ratio: 1;
-  border: 1px solid rgba(157,189,237,.2);
-  border-radius: 50%;
-}
-
-.signal-ring::before,
-.signal-ring::after,
-.signal-ring span {
-  position: absolute;
-  inset: 12%;
-  content: "";
-  border: 1px solid rgba(157,189,237,.13);
-  border-radius: 50%;
-}
-
-.signal-ring::after { inset: 26%; }
-.signal-ring span:first-child { inset: -5%; border-style: dashed; animation: slow-spin 35s linear infinite; }
-.signal-ring span:last-child { inset: 47%; background: rgba(135,180,244,.14); box-shadow: 0 0 55px rgba(100,160,241,.23); }
-
-.signal-label {
-  z-index: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: .7rem;
-  text-align: center;
-}
-
-.signal-label span { color: #99acc7; font-size: .6rem; letter-spacing: .2em; }
-.signal-label strong { color: #eef4fe; font-size: 1.12rem; font-weight: 500; letter-spacing: .14em; }
-.signal-label small { color: #76869c; font-size: .56rem; letter-spacing: .14em; }
-
 .course-categories-section .section-title { margin-bottom: 3rem; }
 
 .course-category-grid {
@@ -4017,7 +3943,6 @@ textarea:focus-visible {
 
 @media (max-width: 950px) {
   .desktop-nav { gap: 1rem; }
-  .nav-cta { display: none; }
   .hero-ring { right: -9rem; opacity: .43; }
   .hero-copy { width: min(780px, 92%); }
   .founder-portrait { min-height: 470px; }
@@ -4144,8 +4069,7 @@ textarea:focus-visible {
   .about-story-grid,
   .about-founder-grid,
   .vision-inner,
-  .contact-layout,
-  .course-hero-inner {
+  .contact-layout {
     grid-template-columns: 1fr;
     gap: 2.1rem;
   }
@@ -4212,7 +4136,6 @@ textarea:focus-visible {
   .track-panel { min-height: 0; }
   .roadmap-next-inner { min-height: 0; flex-direction: column; align-items: flex-start; padding-block: 2.5rem; }
   .resource-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .course-signal { min-height: 290px; }
   .course-category-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .course-category-card { min-height: 165px; }
   .contact-layout { gap: 2.5rem; }
@@ -4298,7 +4221,6 @@ textarea:focus-visible {
   .hero-glow,
   .hero-ring span:first-child,
   .art-orbit,
-  .signal-ring span:first-child,
   .scroll-cue svg {
     animation: none !important;
   }
@@ -7324,27 +7246,6 @@ textarea:focus-visible {
     grid-template-columns: 1fr;
   }
 
-  .course-hero {
-    padding: 4.8rem 0 2.2rem;
-  }
-
-  .course-hero-inner {
-    gap: 0;
-  }
-
-  .course-hero h1 {
-    margin: 1rem 0;
-    font-size: clamp(2.35rem, 11vw, 3.25rem);
-  }
-
-  .course-hero .body-copy {
-    font-size: .88rem;
-  }
-
-  .course-signal {
-    display: none;
-  }
-
   .store-section {
     padding-top: 2.2rem;
   }
@@ -7447,9 +7348,6 @@ textarea:focus-visible {
     align-items: flex-start;
   }
 
-  .course-hero-inner {
-    align-items: flex-start;
-  }
 }
 
 .course-player-route {

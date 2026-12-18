@@ -21,9 +21,8 @@ export const siteConfig = {
   navigation: [
     { label: "Home", href: "/" },
     { label: "About", href: "/about" },
-    { label: "Roadmap", href: "/roadmap" },
-    { label: "Notes", href: "/notes" },
     { label: "Courses", href: "/courses" },
+    { label: "Notes", href: "/notes" },
     { label: "Contact", href: "/contact" },
   ],
 };

@@ -10,6 +10,7 @@ import {
   GraduationCap,
   Layers3,
   LockKeyhole,
+  Play,
   ShoppingBag,
 } from "lucide-react";
 import Image from "next/image";
@@ -120,10 +121,16 @@ async function readJson<T>(response: Response): Promise<T> {
 function CoursePurchaseButton({
   course,
   user,
+  enrolled,
+  checkingEnrollment,
+  enrollmentError,
   onNeedLogin,
 }: {
   course: Pick<StoreCourse, "id" | "title">;
   user: AuthUser | null;
+  enrolled: boolean;
+  checkingEnrollment: boolean;
+  enrollmentError: string;
   onNeedLogin: () => void;
 }) {
   const router = useRouter();
@@ -195,16 +202,103 @@ function CoursePurchaseButton({
     }
   }
 
+  if (enrolled) {
+    return (
+      <div className="course-purchase-action">
+        <Link
+          className="course-purchase-button"
+          href={`/learn/${encodeURIComponent(course.id)}`}
+        >
+          <Play size={16} />
+          Watch now
+          <ArrowUpRight size={15} />
+        </Link>
+      </div>
+    );
+  }
+
   return (
     <div className="course-purchase-action">
-      <button className="course-purchase-button" disabled={pending} onClick={() => void purchase()} type="button">
+      <button
+        className="course-purchase-button"
+        disabled={pending || checkingEnrollment || Boolean(enrollmentError)}
+        onClick={() => void purchase()}
+        type="button"
+      >
         <ShoppingBag size={16} />
-        {pending ? "Opening secure checkout…" : user ? "Enroll now" : "Sign in to enroll"}
+        {pending
+          ? "Opening secure checkout…"
+          : checkingEnrollment
+            ? "Checking access…"
+            : enrollmentError
+              ? "Access check unavailable"
+              : user
+                ? "Enroll now"
+                : "Sign in to enroll"}
         <ArrowUpRight size={15} />
       </button>
       {error && <span className="course-purchase-error" role="alert">{error}</span>}
     </div>
   );
+}
+
+function useLearnerCourseAccess(
+  user: AuthUser | null,
+  sessionLoading: boolean,
+) {
+  const [access, setAccess] = useState<{
+    email: string;
+    ids: Set<string>;
+  } | null>(null);
+  const [requestError, setRequestError] = useState<{
+    email: string;
+    message: string;
+  } | null>(null);
+  const userEmail = user?.email;
+
+  useEffect(() => {
+    if (sessionLoading || !userEmail) return;
+
+    let active = true;
+    const email = userEmail;
+    fetch("/api/learner/courses?idsOnly=1", { cache: "no-store" })
+      .then((response) =>
+        readJson<{ courseIds: string[] }>(response),
+      )
+      .then(({ courseIds }) => {
+        if (!active) return;
+        setAccess({ email, ids: new Set(courseIds) });
+        setRequestError(null);
+      })
+      .catch((cause: unknown) => {
+        if (!active) return;
+        setRequestError({
+          email,
+          message:
+            cause instanceof Error
+              ? cause.message
+              : "Could not verify your course access.",
+        });
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [sessionLoading, userEmail]);
+
+  const currentAccess = userEmail && access?.email === userEmail ? access : null;
+  const error =
+    userEmail && requestError?.email === userEmail
+      ? requestError.message
+      : "";
+
+  return {
+    courseIds: currentAccess?.ids ?? new Set<string>(),
+    isLoading:
+      sessionLoading ||
+      Boolean(userEmail && !currentAccess && !error),
+    error,
+  };
 }
 
 function formatPrice(amount: number | undefined, currency: string | undefined, fallback: string) {
@@ -279,7 +373,8 @@ export function CourseStore({
   const [loading, setLoading] = useState(!initialCourses);
   const [error, setError] = useState("");
   const [authOpen, setAuthOpen] = useState(false);
-  const { user, error: sessionError } = useAuthSession();
+  const { user, error: sessionError, isLoading: sessionLoading } = useAuthSession();
+  const learnerCourseAccess = useLearnerCourseAccess(user, sessionLoading);
 
   useEffect(() => {
     if (initialCourses) return;
@@ -343,12 +438,24 @@ export function CourseStore({
                     <div className="store-course-facts"><span><BookOpen size={14} /> {course.lectureCount} lessons</span><span><CircleCheck size={14} /> 2-year access</span></div>
                     <div className="store-course-bottom">
                       <CoursePrice course={course} />
-                      <CoursePurchaseButton course={course} onNeedLogin={() => setAuthOpen(true)} user={user} />
+                      <CoursePurchaseButton
+                        checkingEnrollment={learnerCourseAccess.isLoading}
+                        course={course}
+                        enrolled={learnerCourseAccess.courseIds.has(course.id)}
+                        enrollmentError={learnerCourseAccess.error}
+                        onNeedLogin={() => setAuthOpen(true)}
+                        user={user}
+                      />
                     </div>
                   </div>
                 </article>
               ))}
             </div>
+          )}
+          {learnerCourseAccess.error && (
+            <p className="store-session-note" role="alert">
+              Could not verify existing course access. Refresh the page before enrolling.
+            </p>
           )}
           {sessionError && <p className="store-session-note">{sessionError}</p>}
         </div>
@@ -375,7 +482,8 @@ export function CourseDetailClient({
   );
   const [error, setError] = useState("");
   const [authOpen, setAuthOpen] = useState(false);
-  const { user, error: sessionError } = useAuthSession();
+  const { user, error: sessionError, isLoading: sessionLoading } = useAuthSession();
+  const learnerCourseAccess = useLearnerCourseAccess(user, sessionLoading);
 
   useEffect(() => {
     if (initialCourse) return;
@@ -484,13 +592,22 @@ export function CourseDetailClient({
               <div className="store-enrollment-body">
                 <CoursePrice course={course} detail />
                 <CoursePurchaseButton
+                  checkingEnrollment={learnerCourseAccess.isLoading}
                   course={course}
+                  enrolled={learnerCourseAccess.courseIds.has(course.id)}
+                  enrollmentError={learnerCourseAccess.error}
                   onNeedLogin={() => setAuthOpen(true)}
                   user={user}
                 />
-                <span className="store-checkout-note">
-                  <LockKeyhole size={14} /> Secure one-time checkout
-                </span>
+                {learnerCourseAccess.error ? (
+                  <span className="store-checkout-note" role="alert">
+                    Could not verify existing access. Refresh before enrolling.
+                  </span>
+                ) : (
+                  <span className="store-checkout-note">
+                    <LockKeyhole size={14} /> Secure one-time checkout
+                  </span>
+                )}
                 <div className="store-enrollment-divider" />
                 <h2>This course includes</h2>
                 <ul className="store-includes-list">
@@ -625,7 +742,10 @@ export function CourseDetailClient({
                 <div className="store-detail-final-action">
                   <CoursePrice course={course} />
                   <CoursePurchaseButton
+                    checkingEnrollment={learnerCourseAccess.isLoading}
                     course={course}
+                    enrolled={learnerCourseAccess.courseIds.has(course.id)}
+                    enrollmentError={learnerCourseAccess.error}
                     onNeedLogin={() => setAuthOpen(true)}
                     user={user}
                   />

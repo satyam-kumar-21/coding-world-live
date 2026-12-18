@@ -658,6 +658,30 @@ export async function markOrderPaid(
   return order;
 }
 
+function isEnrollmentActive(enrollment: EnrollmentDocument, now: number) {
+  return enrollment.expiresAt
+    ? enrollment.expiresAt.getTime() > now
+    : enrollment.createdAt.getTime() + 2 * 365 * 24 * 60 * 60 * 1000 > now;
+}
+
+export async function listLearnerCourseIds(userEmail: string) {
+  const { users, enrollments } = await getCollections();
+  const user = await users.findOne(
+    { email: userEmail.toLowerCase(), accountStatus: { $ne: "suspended" } },
+    { projection: { _id: 1 } },
+  );
+  if (!user) throw new AdminError("Sign in with an active learner account.", 401);
+  const enrolled = await enrollments
+    .find(
+      { userId: user._id },
+      { projection: { courseId: 1, createdAt: 1, expiresAt: 1 } },
+    )
+    .toArray();
+  return enrolled
+    .filter((item) => isEnrollmentActive(item, Date.now()))
+    .map((item) => item.courseId.toHexString());
+}
+
 export async function listLearnerCourses(userEmail: string) {
   const { users, enrollments, courses, learnerProgress } = await getCollections();
   const user = await users.findOne(
@@ -668,9 +692,7 @@ export async function listLearnerCourses(userEmail: string) {
   const enrolled = await enrollments.find({ userId: user._id }).toArray();
   const now = Date.now();
   const activeEnrollments = enrolled.filter((item) =>
-    item.expiresAt
-      ? item.expiresAt.getTime() > now
-      : item.createdAt.getTime() + 2 * 365 * 24 * 60 * 60 * 1000 > now,
+    isEnrollmentActive(item, now),
   );
   const ids = activeEnrollments.map((item) => item.courseId);
   if (ids.length === 0) return [];

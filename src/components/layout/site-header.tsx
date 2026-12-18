@@ -58,8 +58,8 @@ export function SiteHeader() {
             <Link
               href={item.href}
               key={item.href}
-              className={`nav-link${pathname === item.href || (item.href === "/roadmap" && pathname.startsWith("/roadmap/")) ? " active" : ""}`}
-              aria-current={pathname === item.href || (item.href === "/roadmap" && pathname.startsWith("/roadmap/")) ? "page" : undefined}
+              className={`nav-link${pathname === item.href ? " active" : ""}`}
+              aria-current={pathname === item.href ? "page" : undefined}
             >
               {item.label}
               {pathname === item.href && (
@@ -73,9 +73,6 @@ export function SiteHeader() {
           ))}
         </div>
         <div className="nav-actions">
-          <Link className="nav-cta" href="/roadmap">
-            Start exploring <span aria-hidden="true">↗</span>
-          </Link>
           {sessionUser ? (
             <div className="account-menu">
               <Link

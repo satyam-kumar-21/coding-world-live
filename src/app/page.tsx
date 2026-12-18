@@ -59,7 +59,7 @@ export default function HomePage() {
               future of software and AI.
             </p>
             <div className="hero-actions">
-              <ArrowLink href="/roadmap">Explore learning paths</ArrowLink>
+              <ArrowLink href="/courses">Explore courses</ArrowLink>
               <ArrowLink href="/about" secondary>Meet the founder</ArrowLink>
             </div>
             <p className="hero-topics">Web development <i /> App development <i /> Generative AI</p>
